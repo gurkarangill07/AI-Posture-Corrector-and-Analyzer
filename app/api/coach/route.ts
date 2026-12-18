@@ -1,12 +1,10 @@
 import { getSession } from "@/lib/auth";
 import type { NextRequest } from "next/server";
-import { saveCoachChatMessage } from "@/lib/db";
+import { conversation } from "./conversation";
+import { WEEK_MS } from "./metrics";
+import { getUserHistory, getCoachChatHistory, saveCoachChatMessage } from "@/lib/db";
 
 export const runtime = "nodejs";
-
-const SYSTEM_PROMPT = `You are a neutral, general-purpose AI assistant.
-Answer the user's question directly, clearly, and without topic bias.
-If you are uncertain, say so instead of inventing details.`;
 
 type CoachRequestBody = {
   question?: string;
@@ -36,17 +34,14 @@ function buildFallback(question: string): string {
   ].join("\n");
 }
 
-async function callLocalModel(userMessage: string) {
+async function callLocalModel(messages: ReturnType<typeof conversation>) {
   const baseUrl = process.env.LOCAL_LLM_URL || DEFAULT_LLM_URL;
   const model = process.env.LOCAL_LLM_MODEL || DEFAULT_LLM_MODEL;
   const url = `${baseUrl.replace(/\/$/, "")}/api/chat`;
 
   const body = {
     model,
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userMessage },
-    ],
+    messages,
     stream: false,
   };
 
@@ -54,6 +49,7 @@ async function callLocalModel(userMessage: string) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
   });
 
   if (!response.ok) {
@@ -85,9 +81,13 @@ export async function POST(req: NextRequest) {
   const userMessage = question.trim();
   const userId = session.email;
 
+  const [chat, observations] = await Promise.all([
+    getCoachChatHistory({ userId, limit: 12 }),
+    getUserHistory(userId, Math.floor((Date.now() - WEEK_MS) / 1000)),
+  ]);
   let aiText: string | undefined;
   try {
-    aiText = await callLocalModel(userMessage);
+    aiText = await callLocalModel(conversation(userMessage, chat, observations));
   } catch (error) {
     console.error("Coach local model call failed:", error);
     aiText = undefined;
@@ -96,14 +96,15 @@ export async function POST(req: NextRequest) {
   const result = aiText ?? buildFallback(userMessage);
   const usedFallback = !aiText;
 
-  // Save chat history without affecting response delivery if DB is unavailable.
-  void saveCoachChatMessage({
+  const saved = await saveCoachChatMessage({
     userId,
     question: userMessage,
     answer: result,
     model: process.env.LOCAL_LLM_MODEL || DEFAULT_LLM_MODEL,
     usedFallback,
   });
+
+  if (!saved) return new Response("Unable to save conversation", { status: 503 });
 
   return new Response(result, {
     status: 200,

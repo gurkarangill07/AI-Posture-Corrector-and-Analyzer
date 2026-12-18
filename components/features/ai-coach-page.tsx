@@ -124,7 +124,7 @@ export function AICoachPage() {
     container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
   };
 
-  const helperText = 'Ask any question. The coach is not limited to posture topics.';
+  const helperText = 'Follow-ups use up to six recent exchanges and seven days of posture totals.';
 
   const lastUserMessage = useMemo(
     () => [...messages].reverse().find((message) => message.role === 'user')?.text,

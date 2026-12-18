@@ -28,3 +28,14 @@ test("retry after an outage and invalidate legacy advice even with no new observ
   assert.equal((await weeklyAdvice(saved, "model", generate, "tip", WEEK_MS)).source,"generated");
   assert.equal(calls,3);
 });
+
+import { conversation } from "../app/api/coach/conversation";
+
+test("preserve chronological follow-ups, skip outages and bound context", () => {
+  const chat = Array.from({length:9},(_,i)=>({ question: "Q"+i, answer:"A"+i, used_fallback:i===8 }));
+  const messages = conversation("Continue",chat,[]);
+  assert.equal(messages.length,14);
+  assert.match(messages[0].content,/no monitoring data/);
+  assert.equal(messages[1].content,"Q2");
+  assert.deepEqual(messages.slice(-2),[{role:"assistant",content:"A7"},{role:"user",content:"Continue"}]);
+});
