@@ -90,8 +90,7 @@ export function ProfilePage() {
 
     const loadFriends = async () => {
       try {
-        const params = new URLSearchParams({ userEmail: activeEmail });
-        const response = await fetch(`/api/friends?${params.toString()}`, {
+        const response = await fetch(`/api/friends`, {
           method: 'GET',
           cache: 'no-store'
         });
@@ -250,7 +249,6 @@ export function ProfilePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userEmail: activeEmail,
           friendIdentifier: nextFriendIdentifier
         })
       });
