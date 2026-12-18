@@ -82,3 +82,5 @@ CREATE TABLE IF NOT EXISTS coach_weekly_recommendations (
 );
 CREATE INDEX IF NOT EXISTS idx_coach_weekly_recommendations_user_identifier
     ON coach_weekly_recommendations (user_identifier);
+
+\ir db/observations.sql
