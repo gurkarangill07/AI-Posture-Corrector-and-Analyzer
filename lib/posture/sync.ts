@@ -7,6 +7,7 @@ export class PendingSamples {
   private busy = false;
   private retryAt = 0;
   private failures = 0;
+  private rejected = 0;
   private memory = new Map<string, string>();
   constructor(
     private email: string,
@@ -30,7 +31,7 @@ export class PendingSamples {
   async send(force = false) {
     if (this.busy || (!force && Date.now() < this.retryAt)) return;
     this.busy = true;
-    let rejected = 0;
+
     try {
       const pending = new Map(this.memory);
       try {
@@ -53,19 +54,17 @@ export class PendingSamples {
           signal: AbortSignal.timeout(12000),
         });
         if ([400, 409, 422].includes(res.status)) {
-          // Retain for manual action. Do not prevent syncing subsequent valid intervals.
-          rejected++;
-          continue;
-        }
-        if (!res.ok || (await res.json()).ok !== true)
+          // Permanent rejection. Surface its count and retire this immutable interval.
+          this.rejected++;
+        } else if (!res.ok || (await res.json()).ok !== true)
           throw new Error('Unacknowledged');
         if (!this.memory.delete(key)) localStorage.removeItem(key);
       }
       this.failures = 0;
       this.retryAt = 0;
       this.status(
-        rejected
-          ? rejected +
+        this.rejected
+          ? this.rejected +
               ' sample(s) were rejected. Check the clock and close any second monitor tab.'
           : '',
       );

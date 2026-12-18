@@ -31,6 +31,7 @@ test('offline and HTTP failures retain samples for the same account until acknow
     tooClose: false,
   } as const;
   let success = false;
+  let reject = false;
   const f = t.mock.method(
     globalThis,
     'fetch',
@@ -40,7 +41,10 @@ test('offline and HTTP failures retain samples for the same account until acknow
         a,
       );
       assert.deepEqual(JSON.parse(String(init.body)), event);
-      return Response.json({ ok: success }, { status: success ? 200 : 500 });
+      return Response.json(
+        { ok: success },
+        { status: reject ? 409 : success ? 200 : 500 },
+      );
     },
   );
   const queue = new PendingSamples(a, () => {});
@@ -51,5 +55,16 @@ test('offline and HTTP failures retain samples for the same account until acknow
   assert.equal(Object.keys(store).length, 1);
   success = true;
   await new PendingSamples(a, () => {}).send();
+  assert.equal(Object.keys(store).length, 0);
+  reject = true;
+  let status = '';
+  const rejected = new PendingSamples(a, (s) => {
+    status = s;
+  });
+  rejected.add(event);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await rejected.send();
+  assert.match(status, /1 sample/);
+  assert.equal(f.mock.callCount(), 3);
   assert.equal(Object.keys(store).length, 0);
 });
