@@ -24,3 +24,19 @@ test('day and hour boundaries split real data without double-counting',{skip:pro
   assert.equal(result.activityBreakdown.Studying,6);
  }finally{await query('DELETE FROM users WHERE id=$1',[id])}
 });
+
+test('coach receives measured seconds split by activity, with no idle credit',{skip:process.env.TEST_POSTGRES!=='1'},async()=>{
+ const {getUserHistory}=await import('../lib/db');
+ const email=randomUUID()+'@example.test';
+ const {rows:[{id}]}=await query('INSERT INTO users(email) VALUES ($1) RETURNING id',[email]);
+ try{
+  const now=Date.now();
+  const base={sessionId:randomUUID(),badPosture:true,tooClose:false};
+  for(const [i,activity] of ['Studying','Browsing'].entries()){
+    const startMs=now-60000+10000*i;
+    await recordObservation(id,{...base,activity,eventId:randomUUID(),startMs,endMs:startMs+2000});
+  }
+  const history=await getUserHistory(email,Math.floor(now/1000)-3600);
+  assert.deepEqual(history.map(r=>[r.topic,r.bad_pos,r.session_time_minutes]),[['Studying',2,2/60],['Browsing',2,2/60]]);
+ }finally{await query('DELETE FROM users WHERE id=$1',[id])}
+});

@@ -85,3 +85,4 @@ CREATE INDEX IF NOT EXISTS idx_coach_weekly_recommendations_user_identifier
 
 \ir db/observations.sql
 \ir db/quality.sql
+\ir db/auth.sql
