@@ -9,3 +9,22 @@ test("recommendations use only aggregate seconds and omit identifying details", 
   assert.deepEqual(totals, { trackedSeconds: 60, badPostureSeconds: 7, tooCloseSeconds: 10 });
   assert.match(fallbackTip(totals), /screen/);
 });
+
+import { weeklyAdvice, weeklyKey } from "../app/api/coach/recommendation/cache";
+import { WEEK_MS } from "../app/api/coach/metrics";
+
+test("retry after an outage and invalidate legacy advice even with no new observations", async () => {
+  const legacy = {id: 1, user_id: 2, user_identifier: "a", recommendation: "legacy", model: "model",
+    generated_at: new Date(0), source_latest_data_at: new Date(0)};
+  let calls = 0;
+  async function generate() {
+    if (++calls === 1) throw Error("offline");
+    return "recovered";
+  }
+  assert.deepEqual(await weeklyAdvice(legacy, "model", generate, "tip", 1), { source:"fallback", text:"tip" });
+  assert.deepEqual(await weeklyAdvice(legacy, "model", generate, "tip", 2), { source:"generated", text:"recovered" });
+  const saved = {...legacy, model: weeklyKey("model"), recommendation:"recovered"};
+  assert.equal((await weeklyAdvice(saved, "model", generate, "tip", WEEK_MS-1)).source,"cached");
+  assert.equal((await weeklyAdvice(saved, "model", generate, "tip", WEEK_MS)).source,"generated");
+  assert.equal(calls,3);
+});

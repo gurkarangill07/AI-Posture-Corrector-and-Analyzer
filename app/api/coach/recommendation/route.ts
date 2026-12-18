@@ -1,3 +1,4 @@
+import { weeklyAdvice, weeklyKey } from "./cache";
 import { fallbackTip, summarize, WEEK_MS } from "../metrics";
 import { getSession } from "@/lib/auth";
 import {
@@ -62,7 +63,7 @@ async function callLocalModel(prompt: string) {
           {
             role: "system",
             content:
-              "You are a data-aware posture and wellness assistant. Return exactly one practical weekly recommendation focused on either one desk habit.",
+              "You are a data-aware posture and wellness assistant. Return exactly one practical weekly recommendation focused on one desk habit.",
           },
           { role: "user", content: prompt },
         ],
@@ -112,57 +113,39 @@ export async function GET() {
         updated: false,
         recommendation:
           "No monitoring data in the past seven days. Start a session to receive a weekly recommendation.",
-        generatedAt: existing?.generated_at ?? null,
+        generatedAt: null,
       });
     }
 
     const latestHistoryDate = getLatestHistoryDate(history);
-    const existingSourceDate = parseDate(existing?.source_latest_data_at ?? null);
-    const shouldRegenerate =
-      !existing ||
-      !existingSourceDate ||
-      !latestHistoryDate ||
-      latestHistoryDate.getTime() - existingSourceDate.getTime() >= WEEK_MS;
-
-    if (!shouldRegenerate && existing) {
-      return Response.json({
-        ok: true,
-        userId,
-        hasData: true,
-        updated: false,
-        recommendation: existing.recommendation,
-        generatedAt: existing.generated_at,
-      });
-    }
-
     const metrics = summarize(history);
     const prompt = [
       `Last seven days of monitored posture: ${JSON.stringify(metrics)}`,
       "The two issues can overlap. Give one short, practical desk habit for the more frequent issue. If neither occurred, suggest a maintenance habit.",
     ].join("\n");
 
-    let recommendation: string;
-    try {
-      recommendation = await callLocalModel(prompt);
-    } catch (error) {
-      console.error("Weekly recommendation model call failed:", error);
-      recommendation = fallbackTip(metrics);
+    const model = process.env.LOCAL_LLM_MODEL || DEFAULT_LLM_MODEL;
+    const advice = await weeklyAdvice(existing, model, () => callLocalModel(prompt), fallbackTip(metrics));
+    let generatedAt = advice.source === "cached" ? existing?.generated_at : null;
+    if (advice.source === "generated") {
+      const saved = await upsertCoachWeeklyRecommendation({
+        userId,
+        recommendation: advice.text,
+        model: weeklyKey(model),
+        sourceLatestDataAt: latestHistoryDate,
+      });
+      if (!saved) throw new Error("Could not store weekly advice");
+      generatedAt = saved.generated_at;
     }
-
-    const saved = await upsertCoachWeeklyRecommendation({
-      userId,
-      recommendation,
-      model: process.env.LOCAL_LLM_MODEL || DEFAULT_LLM_MODEL,
-      sourceLatestDataAt: latestHistoryDate,
-    });
 
     return Response.json({
       ok: true,
       userId,
       hasData: true,
-      updated: true,
-      recommendation,
-      generatedAt: saved?.generated_at ?? new Date().toISOString(),
+      updated: advice.source === "generated",
+      usedFallback: advice.source === "fallback",
+      recommendation: advice.text,
+      generatedAt,
     });
   } catch (error) {
     console.error("Coach weekly recommendation failed:", error);

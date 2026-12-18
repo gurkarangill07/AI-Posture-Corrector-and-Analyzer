@@ -151,6 +151,7 @@ export function AICoachPage() {
         const data = (await response.json()) as {
           recommendation?: string;
           generatedAt?: string | null;
+          usedFallback?: boolean;
         };
 
         if (cancelled) return;
@@ -160,7 +161,9 @@ export function AICoachPage() {
             ? data.recommendation.trim()
             : null;
 
-        setWeeklyRecommendation(recommendationText);
+        setWeeklyRecommendation(data.usedFallback && recommendationText
+          ? `The coach is offline. Here’s a general tip while we retry. ${recommendationText}`
+          : recommendationText);
         setRecommendationGeneratedAt(
           typeof data.generatedAt === 'string' && data.generatedAt.trim()
             ? data.generatedAt
@@ -190,7 +193,7 @@ export function AICoachPage() {
 
   const recommendationText = useMemo(() => {
     if (recommendationLoading && !weeklyRecommendation) {
-      return 'Building your weekly recommendation from your profile and monitoring history...';
+      return 'Building your weekly recommendation from the last seven days of monitoring...';
     }
 
     if (weeklyRecommendation) {
