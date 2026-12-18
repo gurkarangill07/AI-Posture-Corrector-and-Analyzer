@@ -1,3 +1,4 @@
+import { getSession } from "@/lib/auth";
 import type { NextRequest } from "next/server";
 import { saveCoachChatMessage } from "@/lib/db";
 
@@ -9,7 +10,6 @@ If you are uncertain, say so instead of inventing details.`;
 
 type CoachRequestBody = {
   question?: string;
-  userId?: string;
 };
 
 const DEFAULT_LLM_URL = "http://127.0.0.1:11434";
@@ -73,19 +73,17 @@ async function callLocalModel(userMessage: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const session = await getSession();
+  if (!session) return new Response("Sign in required", { status: 401 });
   const body: CoachRequestBody = (await req.json().catch(() => ({}))) ?? {};
-  const { question, userId: bodyUserId } = body;
+  const { question } = body;
 
   if (typeof question !== "string" || !question.trim()) {
     return new Response("Missing 'question' in request body.", { status: 400 });
   }
 
   const userMessage = question.trim();
-  const userId =
-    (typeof bodyUserId === "string" && bodyUserId.trim()) ||
-    req.headers.get("x-user-email") ||
-    req.headers.get("x-user-id") ||
-    "demo";
+  const userId = session.email;
 
   let aiText: string | undefined;
   try {

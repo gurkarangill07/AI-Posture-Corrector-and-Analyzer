@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { getSession } from "@/lib/auth";
 import {
   getLatestCoachWeeklyRecommendation,
   getUserHistory,
@@ -42,13 +42,6 @@ function isInvalidModelContent(content: string) {
 
   const lower = trimmed.toLowerCase();
   return lower.startsWith("<!doctype html") || lower.startsWith("<html");
-}
-
-function normalizeUserIdentifier(req: NextRequest) {
-  const queryUserId = req.nextUrl.searchParams.get("userId");
-  const headerUserId = req.headers.get("x-user-email") || req.headers.get("x-user-id");
-  const candidate = (queryUserId ?? headerUserId ?? "demo").trim().toLowerCase();
-  return candidate || "demo";
 }
 
 function toDisplayName(
@@ -128,8 +121,10 @@ async function callLocalModel(prompt: string) {
   }
 }
 
-export async function GET(req: NextRequest) {
-  const userId = normalizeUserIdentifier(req);
+export async function GET() {
+  const session = await getSession();
+  if (!session) return new Response("Sign in required", { status: 401 });
+  const userId = session.email;
 
   try {
     const [profile, history, existing] = await Promise.all([
@@ -232,7 +227,7 @@ export async function GET(req: NextRequest) {
           "Unable to load weekly recommendation right now. Please try again shortly.",
         generatedAt: null,
       },
-      { status: 200 }
+      { status: 503 }
     );
   }
 }

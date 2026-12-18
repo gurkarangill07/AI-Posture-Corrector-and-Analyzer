@@ -40,7 +40,7 @@ export function AICoachPage() {
 
     const loadChatHistory = async () => {
       try {
-        const params = new URLSearchParams({ userId: activeUserId, limit: '50' });
+        const params = new URLSearchParams({ limit: '50' });
         const response = await fetch(`/api/coach/history?${params.toString()}`, {
           method: 'GET',
           cache: 'no-store'
@@ -139,8 +139,7 @@ export function AICoachPage() {
         setRecommendationLoading(true);
         setRecommendationError(null);
 
-        const params = new URLSearchParams({ userId: activeUserId });
-        const response = await fetch(`/api/coach/recommendation?${params.toString()}`, {
+        const response = await fetch('/api/coach/recommendation', {
           method: 'GET',
           cache: 'no-store'
         });
@@ -254,8 +253,7 @@ export function AICoachPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          question: text,
-          userId: activeUserId
+          question: text
         })
       });
 

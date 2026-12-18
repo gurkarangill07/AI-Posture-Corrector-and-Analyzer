@@ -1,14 +1,8 @@
+import { getSession } from "@/lib/auth";
 import type { NextRequest } from "next/server";
 import { getCoachChatHistory } from "@/lib/db";
 
 export const runtime = "nodejs";
-
-function normalizeUserIdentifier(req: NextRequest) {
-  const queryUserId = req.nextUrl.searchParams.get("userId");
-  const headerUserId = req.headers.get("x-user-email") || req.headers.get("x-user-id");
-  const candidate = (queryUserId ?? headerUserId ?? "demo").trim().toLowerCase();
-  return candidate || "demo";
-}
 
 function normalizeLimit(req: NextRequest) {
   const raw = Number(req.nextUrl.searchParams.get("limit") ?? 30);
@@ -18,7 +12,9 @@ function normalizeLimit(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const userId = normalizeUserIdentifier(req);
+    const session = await getSession();
+    if (!session) return new Response("Sign in required", { status: 401 });
+    const userId = session.email;
     const limit = normalizeLimit(req);
     const history = await getCoachChatHistory({ userId, limit });
 
@@ -41,7 +37,7 @@ export async function GET(req: NextRequest) {
         count: 0,
         messages: [],
       },
-      { status: 200 }
+      { status: 503 }
     );
   }
 }
