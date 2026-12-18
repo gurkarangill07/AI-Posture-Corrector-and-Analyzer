@@ -1,5 +1,6 @@
 'use client';
 
+import { maxName, maxBio } from '@/lib/profile-fields';
 import { passwordRule } from '@/lib/password-policy';
 
 import Image from 'next/image';
@@ -15,8 +16,9 @@ import { useAuth } from '@/components/features/auth-provider';
 export function ProfilePage() {
   const router = useRouter();
   const { logout, userEmail } = useAuth();
-  const [name, setName] = useState('Your Name');
-  const [bio, setBio] = useState('Building healthier desk habits one day at a time.');
+  const [name, setName] = useState('');
+  const [bio, setBio] = useState('');
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [avatarSrc, setAvatarSrc] = useState('/unisex-avatar.svg');
   const [friendInput, setFriendInput] = useState('');
   const [profileStatus, setProfileStatus] = useState('');
@@ -50,9 +52,6 @@ export function ProfilePage() {
 
         if (cancelled) return;
 
-        if (response.status === 404) {
-          return;
-        }
 
         if (!response.ok) {
           throw new Error(`Profile load failed (${response.status})`);
@@ -65,13 +64,10 @@ export function ProfilePage() {
           } | null;
         };
 
-        if (!data.profile) return;
-        setName(data.profile.name?.trim() ? data.profile.name : 'Your Name');
-        setBio(
-          data.profile.bio?.trim()
-            ? data.profile.bio
-            : 'Building healthier desk habits one day at a time.'
-        );
+        if (cancelled || !data.profile) return;
+        setName(data.profile.name ?? '');
+        setBio(data.profile.bio ?? '');
+        setProfileLoaded(true);
       } catch (error) {
         console.error('Profile load failed:', error);
         if (!cancelled) {
@@ -158,7 +154,10 @@ export function ProfilePage() {
         throw new Error(message || `Save failed (${response.status})`);
       }
 
-      setProfileStatus('Profile saved to database.');
+      const { profile } = await response.json();
+      setName(profile.name);
+      setBio(profile.bio);
+      setProfileStatus('Profile saved.');
     } catch (error) {
       console.error('Profile save failed:', error);
       setProfileStatus(error instanceof Error ? error.message : 'Unable to save profile.');
@@ -332,10 +331,11 @@ export function ProfilePage() {
 
               <div className="flex-1 min-h-0 overflow-y-auto pr-1">
                 <div className="space-y-3">
-                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Name" />
-                  <Input value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Bio" />
+                  <Input disabled={!profileLoaded || isProfileSaving} maxLength={maxName} value={name} onChange={(event) => setName(event.target.value)} placeholder="Name" />
+                  <Input disabled={!profileLoaded || isProfileSaving} maxLength={maxBio} value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Bio" />
+                  <p className="text-xs soft-text">Name {name.length}/{maxName} · Bio {bio.length}/{maxBio}</p>
                   <Input type="file" accept="image/*" onChange={onImageChange} />
-                  <Button className="w-full" onClick={saveProfile} disabled={isProfileSaving}>
+                  <Button className="w-full" onClick={saveProfile} disabled={!profileLoaded || isProfileSaving}>
                     {isProfileSaving ? 'Saving...' : 'Save Profile'}
                   </Button>
                   <Input
