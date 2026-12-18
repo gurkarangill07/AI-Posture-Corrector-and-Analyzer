@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from './auth-provider';
 import { Button } from '@/components/ui/button';
 import { readSettings, reminderKey, type IntervalOption } from './reminder-settings';
+import { advanceSchedule, enqueueAlerts, type Deadlines } from './reminder-schedule';
 import type { ReminderItem } from '@/types/app';
 
 type Preferences = {
@@ -47,78 +48,49 @@ function AccountReminders({storageKey, children}: {storageKey: string; children:
     }
   }, [storageKey, reminders, customIntervalOptions]);
 
-  const [activePopupMessage, setActivePopupMessage] = useState<string | null>(null);
-  const timerHandlesRef = useRef<Map<string, number>>(new Map());
-  const popupTimeoutRef = useRef<number | null>(null);
+  const [alerts, setAlerts] = useState<ReminderItem[]>([]);
+  const active = alerts[0];
+  const deadlines = useRef<Deadlines>(new Map());
 
   useEffect(() => {
-    return () => {
-      if (popupTimeoutRef.current !== null) {
-        window.clearTimeout(popupTimeoutRef.current);
-      }
+    const tick = () => {
+      const update = advanceSchedule(deadlines.current, reminders, Date.now());
+      deadlines.current = update.deadlines;
+      if (update.due.length) setAlerts(queue => enqueueAlerts(queue, update.due));
     };
-  }, []);
-
-  useEffect(() => {
-    const clearAllTimers = () => {
-      timerHandlesRef.current.forEach((handle) => window.clearInterval(handle));
-      timerHandlesRef.current.clear();
-    };
-
-    const speakReminder = (message: string) => {
-      if (!('speechSynthesis' in window)) return;
-
-      const utterance = new SpeechSynthesisUtterance(message);
-      utterance.rate = 1;
-      utterance.pitch = 1;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-    };
-
-    const showPopup = (message: string) => {
-      setActivePopupMessage(message);
-      if (popupTimeoutRef.current !== null) {
-        window.clearTimeout(popupTimeoutRef.current);
-      }
-      popupTimeoutRef.current = window.setTimeout(() => {
-        setActivePopupMessage(null);
-      }, 12000);
-    };
-
-    const triggerReminder = (item: ReminderItem) => {
-      const message = `Reminder: ${item.label}`;
-
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('SAURON Reminder', {
-          body: item.label
-        });
-      }
-
-      showPopup(item.label);
-      speakReminder(message);
-    };
-
-    clearAllTimers();
-
-    reminders.forEach((item) => {
-      if (!item.enabled) return;
-      const intervalMs = Math.max(10, item.intervalSeconds) * 1000;
-      const handle = window.setInterval(() => {
-        triggerReminder(item);
-      }, intervalMs);
-
-      timerHandlesRef.current.set(item.id, handle);
-    });
-
-    return clearAllTimers;
+    tick();
+    const handle = window.setInterval(tick, 1000);
+    return () => window.clearInterval(handle);
   }, [reminders]);
+
+  useEffect(() => {
+    if (!active) return;
+    const timeout = window.setTimeout(() => {
+      setAlerts(queue => queue[0] === active ? queue.slice(1) : queue);
+    }, 8000);
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('SAURON Reminder', { body: active.label });
+      }
+    } catch {
+      // Some mobile browsers only support notifications through a service worker.
+    }
+    if ('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(`Reminder: ${active.label}`));
+    }
+    return () => window.clearTimeout(timeout);
+  }, [active]);
+
+  useEffect(() => () => window.speechSynthesis?.cancel(), []);
 
   return (
     <ReminderContext.Provider value={{ reminders, setReminders, customIntervalOptions, setCustomIntervalOptions, storageError }}>
       {children}
       <AnimatePresence>
-        {activePopupMessage ? (
+        {active ? (
           <motion.div
+            role="alert"
+            key={active.id}
             className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 px-5 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -138,12 +110,12 @@ function AccountReminders({storageKey, children}: {storageKey: string; children:
 
               <div className="relative">
                 <p className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent)]">Reminder Alert</p>
-                <p className="mt-3 text-2xl font-semibold text-[var(--text)]">{activePopupMessage}</p>
+                <p className="mt-3 text-2xl font-semibold text-[var(--text)]">{active.label}</p>
                 <p className="mt-2 text-sm font-mono uppercase tracking-[0.12em] text-[var(--text-soft)]">
                   Take a quick action now and keep your posture healthy.
                 </p>
                 <div className="mt-6">
-                  <Button onClick={() => setActivePopupMessage(null)}>Dismiss</Button>
+                  <Button onClick={() => setAlerts(queue => queue.slice(1))}>Dismiss</Button>
                 </div>
               </div>
             </motion.div>
