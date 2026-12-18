@@ -1,180 +1,50 @@
-# AI Posture Corrector and Analyser (SAURON)
+# SAURON · AI Posture Corrector and Analyzer
 
-A full-stack posture coaching app with:
-- a Next.js dashboard and control UI,
-- a local Python webcam posture detector,
-- PostgreSQL-backed event/history storage,
-- local-LLM AI chat and weekly recommendations.
+SAURON measures desk posture and screen proximity in your browser. It stores measured time intervals in PostgreSQL. The Next.js app shows trends, a weekly score, friend rankings, reminders and an optional Ollama coach.
 
-The current UI/product name in code is `SAURON`.
+## Local setup
 
-## What This Project Includes
+Tested with Node 22.14 and PostgreSQL 16. Install dependencies with `npm ci`, then copy `env.example` to `.env.local` and set DATABASE_URL to your database. The Next.js process reads this file. Set the same variable in your shell for psql, which does not load it automatically.
 
-- Authentication (email/password) with DB-backed users.
-- Live monitor control page (`/monitor`) that starts/stops the Python detector from the web UI.
-- Event ingestion API (`/api/events`) for session/activity/posture events.
-- Stats dashboard (`/dashboard`) with score, trend, activity hours, and friends leaderboard.
-- Reminders page (`/reminders`) with browser notifications + speech.
-- AI coach page (`/ai`) with:
-  - chat endpoint (`/api/coach`) using local Ollama, fallback if model is unavailable,
-  - chat history endpoint (`/api/coach/history`),
-  - weekly recommendation endpoint (`/api/coach/recommendation`).
-- Profile and friends management (`/profile`, `/api/profile`, `/api/friends`).
+**Choose one database command** from the repository root. Both use psql relative includes and require PostgreSQL's btree_gist extension. The database owner can preinstall the extension if the migration role cannot.
 
-## Tech Stack
+| Database | Command |
+|---|---|
+| New, empty database | `psql "$DATABASE_URL" -X -f Database.sql` |
+| Original schema from 49d8a7b | Back up the database, stop old writers and run `psql "$DATABASE_URL" -X -f db/upgrade.sql` |
 
-- Frontend: Next.js 16, React 19, TypeScript, Tailwind CSS v4, Framer Motion, Chart.js
-- Backend: Next.js Route Handlers (Node runtime), `pg` for PostgreSQL
-- AI: local Ollama chat API
-- CV Monitor: Python + OpenCV + MediaPipe
+The upgrade runs in a transaction. It stops on duplicate normalized emails so owners can resolve them without silently merging accounts. It copies previous bios once and links friends with matching accounts. Legacy history, friend records and score columns remain intact for reconciliation. Old durations and alert counts cannot establish the fraction of time spent upright, so the new dashboard and rankings start with fresh observations. If a rollback is needed, stop writes and restore the matching application and database backup together.
 
-## Project Structure
+Users sign in again after upgrading. Old SHA-256 passwords migrate on successful login. Accounts with plaintext or placeholder credentials require an independently verified password reset. There is no self-service recovery flow. Production uses Secure cookies and requires HTTPS.
 
-```text
-app/                         Next.js app routes + API routes
-components/features/         Major page components (dashboard, monitor, ai, reminders, profile)
-lib/db.ts                    DB access + history/score + AI persistence helpers
-python-client/               Webcam posture detector script + Python dependencies
-Database.sql                 Canonical SQL schema used by APIs
-env.example                  Base env vars for local LLM endpoint
+Run `npm run dev` and visit [localhost:3000](http://localhost:3000). For optional chat, run Ollama on the server with the model named by LOCAL_LLM_MODEL. An unavailable model triggers fallback messages without caching generic weekly advice.
+
+## Monitoring and privacy
+
+1. Select an activity, click Start and allow the camera. Use a secure context with WebGL. MediaPipe downloads the versioned pose model from Google on first use. Video and landmarks stay in the browser.
+2. Face the camera with both ears and shoulders visible. Hold a comfortable upright position for 30 stable frames. Stop and restart to recalibrate.
+3. Keep Monitor visible. Missing poses and long frame gaps pause measurement. Navigating away stops the camera. A short unsent interval can be lost if the tab crashes.
+4. Only account-bound, timed observations with activity and posture flags are submitted. Failed uploads retry from browser storage while Monitor is open. Samples older than 24 hours, future samples beyond five seconds of clock tolerance, and overlaps are rejected. Keep your device clock synchronized.
+5. Reminders run across pages while the app is open. Settings are local to the account and browser. Browser background throttling can delay alerts.
+
+## Reading your results
+
+The **7-day score** is 100 times the fraction of valid observed seconds with both good posture and adequate distance, rounded to a whole number. It appears after 60 seconds of observations in the latest 168 hours. Simultaneous issues count once. A minute with 45 good seconds earns 75. With no qualifying data, the app shows a dash and excludes the user from rankings. The score changes as new observations arrive and old ones expire.
+
+The **24-hour dashboard** measures activity and issues in elapsed time. The hourly line shows the percentage of tracked time affected, with gaps for unobserved hours. The underlying API returns seconds. Both leaderboards use the same PostgreSQL view as the score. The global API returns ranked usernames and scores to signed-in users. Scores depend on client measurements and should be treated as personal feedback.
+
+Chat requests include up to six recent successful exchanges and seven-day aggregate posture metrics. Your configured model server receives this context. Weekly recommendations use aggregate measurements and expire after seven days.
+
+## Verification
+
+Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. Integration checks are opt-in. Use a **disposable** database with the new schema for the following commands.
+
+```sh
+TEST_POSTGRES=1 npm test
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/identity.sql -f tests/observations.sql -f tests/quality.sql
 ```
 
-## Prerequisites
-
-- Node.js 20+ (recommended for Next.js 16)
-- npm
-- PostgreSQL database
-- Python 3.10+ (for webcam monitoring)
-- Optional but recommended: Ollama for local AI responses
-
-## Setup
-
-### 1) Install Node dependencies
-
-```bash
-npm install
-```
-
-### 2) Configure environment variables
-
-Create `.env.local` in repo root:
-
-```bash
-cp env.example .env.local
-```
-
-Then add required DB config:
-
-```env
-DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DB_NAME
-LOCAL_LLM_URL=http://127.0.0.1:11434
-LOCAL_LLM_MODEL=llama3.2
-```
-
-Optional monitor overrides:
-
-```env
-# Optional overrides used by /api/monitor
-POSTURE_SCRIPT_PATH=python-client/main.py
-POSTURE_PYTHON_BIN=python3
-MPLCONFIGDIR=.tmp/matplotlib
-```
-
-### 3) Initialize the database
-
-Run `Database.sql` against your PostgreSQL instance.
-
-This creates:
-- `users`
-- `friends`
-- `history`
-- `streak`
-- `advice`
-- `leaderboard`
-- `coach_chat_history`
-- `coach_weekly_recommendations`
-
-### 4) Set up Python posture client
-
-```bash
-cd python-client
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cd ..
-```
-
-### 5) Optional: start local Ollama model
-
-```bash
-ollama pull llama3.2
-ollama serve
-```
-
-### 6) Run the app
-
-```bash
-npm run dev
-```
-
-App default URL: `http://localhost:3000`
-
-## Runtime Behavior
-
-### Auth flow
-
-- Signup/login call `/api/auth/signup` and `/api/auth/login`.
-- Passwords are stored as `sha256:<hash>` in the `users` table.
-- Client auth state is kept in localStorage and a simple cookie (`postureos-auth`) for route protection.
-- Protected route matching is configured in `proxy.ts`.
-
-### Monitor flow
-
-- `/monitor` page calls `/api/monitor` with `action: start|stop`.
-- `/api/monitor` spawns `python-client/main.py` (or configured script path).
-- Monitor stdout logs are parsed in the frontend:
-  - `"Fix your posture!"` -> posts `BAD_POSTURE` event
-  - `"Too Close to Screen!"` -> posts `TOO_CLOSE` event
-- Event posting is debounced (10s) on the client to reduce duplicates.
-
-### Stats + score
-
-- `/api/events` persists events into `history`.
-- Score is recomputed and persisted to `users.score` after event writes.
-- `/api/stats/summary` returns:
-  - score,
-  - bad posture + too-close totals,
-  - activity hour breakdown.
-
-### AI features
-
-- `/api/coach`:
-  - sends user question to local Ollama (`/api/chat`),
-  - returns plain text response,
-  - falls back to deterministic response when local model is unavailable.
-- `/api/coach/history` returns persisted chat history per user.
-- `/api/coach/recommendation`:
-  - builds weekly recommendation from user profile + history,
-  - saves/upserts recommendation in DB,
-  - refreshes when new data indicates a week-scale update is needed.
-
-## API Endpoints
-
-| Endpoint | Method(s) | Purpose |
-|---|---|---|
-| `/api/auth/signup` | `POST` | Create account |
-| `/api/auth/login` | `POST` | Validate credentials |
-| `/api/profile` | `GET`, `POST` | Read/update profile |
-| `/api/profile/password` | `POST` | Change password |
-| `/api/friends` | `GET`, `POST` | List/add friends |
-| `/api/friends/leaderboard` | `GET` | Friends score ranking |
-| `/api/events` | `POST`, `GET` | Persist posture/session events |
-| `/api/stats/summary` | `GET` | Aggregated stats and score |
-| `/api/leaderboard` | `GET` | Global leaderboard |
-| `/api/monitor` | `GET`, `POST` | Start/stop monitor process and check status |
-| `/api/coach` | `POST`, `GET` | AI chat response |
-| `/api/coach/history` | `GET` | AI chat history |
-| `/api/coach/recommendation` | `GET` | Weekly recommendation |
+The separate `tests/upgrade.sql` test inserts fixtures and commits a migration twice. Run it only on a disposable database initialized with the original 49d8a7b schema. Before release, check physical camera calibration, lighting and distances on representative devices. Verify system notifications, speech and your configured Ollama model.
 
 ## Contributors and Contributions
 
@@ -221,32 +91,3 @@ Use this section to clearly show who built what. This is useful for recruiters, 
 - Proof:
   - PRs: https://github.com/OmidRahmanian/Hackathon/pulls?q=is%3Apr+author%3AOmidRahmanian
   - Commits: https://github.com/OmidRahmanian/Hackathon/commits/main/?author=OmidRahmanian
-
-## Verification Commands
-
-```bash
-npx tsc --noEmit
-npm run dev
-```
-
-## Known Caveats
-
-- Auth/session is lightweight and client-driven (not production-grade auth).
-- Password hashing is plain SHA-256 without salting/slow KDF.
-- AI endpoints depend on local Ollama for best output; fallback is used if unreachable.
-- In some environments, `npm run build` can fail if `python-client/.venv/bin/python3` is an invalid symlink target.
-- `python-client/requirements.txt` includes `flask`, but Flask is not used by `python-client/main.py`.
-
-## Troubleshooting
-
-- Camera does not start:
-  - confirm OS camera permissions for terminal/IDE,
-  - ensure no other app is locking webcam,
-  - verify Python deps are installed in `python-client/.venv`.
-- AI coach returns fallback:
-  - verify Ollama is running on `LOCAL_LLM_URL`,
-  - ensure `LOCAL_LLM_MODEL` is available locally.
-- Empty stats/dashboard:
-  - ensure `DATABASE_URL` is valid,
-  - ensure `Database.sql` has been applied,
-  - start monitor and generate events first.
