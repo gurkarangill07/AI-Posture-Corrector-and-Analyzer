@@ -22,6 +22,12 @@ function isInvalidCoachResponse(text: string) {
 
 export function AICoachPage() {
   const { userEmail } = useAuth();
+  return userEmail ? <AccountChat key={userEmail} /> : null;
+}
+
+function AccountChat() {
+  const [history, setHistory] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const sending = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -33,7 +39,6 @@ export function AICoachPage() {
   const [showRecommendationScrollButton, setShowRecommendationScrollButton] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const recommendationContainerRef = useRef<HTMLDivElement | null>(null);
-  const activeUserId = useMemo(() => userEmail?.trim().toLowerCase() || 'demo', [userEmail]);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,8 +84,10 @@ export function AICoachPage() {
         }
 
         setMessages(hydrated);
+        setHistory('ready');
       } catch (error) {
         if (cancelled) return;
+        setHistory('failed');
         console.error('Chat history fetch failed:', error);
       }
     };
@@ -90,7 +97,7 @@ export function AICoachPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeUserId]);
+  }, []);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -189,7 +196,7 @@ export function AICoachPage() {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [activeUserId]);
+  }, []);
 
   const recommendationText = useMemo(() => {
     if (recommendationLoading && !weeklyRecommendation) {
@@ -244,7 +251,8 @@ export function AICoachPage() {
   const onAsk = async (event: FormEvent) => {
     event.preventDefault();
     const text = input.trim();
-    if (!text) return;
+    if (!text || history === 'loading' || sending.current) return;
+    sending.current = true;
 
     const userMessage: ChatMessage = { id: `${Date.now()}-u`, role: 'user', text };
     setMessages((prev) => [...prev, userMessage]);
@@ -281,7 +289,7 @@ export function AICoachPage() {
       const message =
         error instanceof Error && error.message.includes('invalid text payload')
           ? 'Coach returned an invalid response. Restart `npm run dev` and try again.'
-          : 'Could not reach the local AI coach. Make sure Ollama and the coach API are running, then try again.';
+          : 'The coach could not finish your request. Check your connection and try again.';
       const assistantMessage: ChatMessage = {
         id: `${Date.now()}-a`,
         role: 'assistant',
@@ -289,6 +297,7 @@ export function AICoachPage() {
       };
       setMessages((prev) => [...prev, assistantMessage]);
     } finally {
+      sending.current = false;
       setLoading(false);
     }
   };
@@ -321,7 +330,9 @@ export function AICoachPage() {
 
               <div className="relative flex-1 min-h-0">
                 <div ref={messagesContainerRef} className="h-full min-h-0 space-y-3 overflow-y-auto pr-1">
-                  {messages.length === 0 ? (
+                  {history === 'loading' ? <p role="status">Loading your conversation…</p> : null}
+                  {history === 'failed' ? <p role="alert">Your saved chat could not be loaded. Refresh to retry.</p> : null}
+                  {history === 'ready' && messages.length === 0 ? (
                     <div className="rounded-sm border border-dashed border-white/15 bg-black/35 p-4">
                       <p className="text-xs soft-text">No messages yet</p>
                       <p className="mt-2 text-sm text-[var(--text)]">
@@ -368,7 +379,7 @@ export function AICoachPage() {
                   onChange={(event) => setInput(event.target.value)}
                   placeholder="Ask anything..."
                 />
-                <Button type="submit">Ask</Button>
+                <Button type="submit" disabled={history === 'loading' || loading || !input.trim()}>Ask</Button>
               </form>
               <p className="mt-2 text-xs soft-text">{helperText}</p>
             </div>
@@ -406,7 +417,7 @@ export function AICoachPage() {
                     </p>
                   ) : null}
                   {lastUserMessage ? (
-                    <p className="mt-2 text-xs soft-text">Latest question: "{lastUserMessage}"</p>
+                    <p className="mt-2 text-xs soft-text">Latest question: “{lastUserMessage}”</p>
                   ) : null}
                 </div>
 
