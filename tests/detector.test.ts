@@ -24,3 +24,13 @@ test('poorly observed landmarks and unstable calibration are rejected', () => {
   assert.equal(slouching(pose, baseline), false);
   assert.equal(slouching({ ...pose, neck: 0.28 }, baseline), true);
 });
+import { Proximity } from '../lib/posture/detector';
+test('distance requires three seconds without tracking gaps', () => {
+  const near = new Proximity();
+  const close = { ...pose, width: 260 };
+  for (const t of [0, 10000, 10500, 11000, 11500, 12000, 12500])
+    assert.equal(near.check(t, close, pose), false);
+  assert.ok(near.check(13000, close, pose));
+  near.check(13100, null, pose);
+  assert.equal(near.check(13200, close, pose), false);
+});

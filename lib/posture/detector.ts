@@ -81,3 +81,27 @@ export function slouching(pose: Pose, base: Pose) {
     pose.neck < base.neck * 0.82
   );
 }
+
+// Consecutive visible frames only. Lack of data breaks the hold.
+export const MAX_GAP_MS = 750;
+export class ContinuousHold {
+  private since = 0;
+  private last: number | null = null;
+  constructor(private duration: number) {}
+  check(now: number, condition: boolean) {
+    if (!condition) {
+      this.last = null;
+      return false;
+    }
+    if (this.last === null || now - this.last > MAX_GAP_MS || now < this.last)
+      this.since = now;
+    this.last = now;
+    return now - this.since >= this.duration;
+  }
+}
+export class Proximity {
+  private hold = new ContinuousHold(3000);
+  check(now: number, p: Pose | null, baseline: Pose) {
+    return this.hold.check(now, !!p && p.width > baseline.width * 1.25);
+  }
+}
