@@ -1,3 +1,5 @@
+\set ON_ERROR_STOP on
+BEGIN;
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
     it INT UNIQUE,
@@ -83,7 +85,8 @@ CREATE TABLE IF NOT EXISTS coach_weekly_recommendations (
 CREATE INDEX IF NOT EXISTS idx_coach_weekly_recommendations_user_identifier
     ON coach_weekly_recommendations (user_identifier);
 
+\ir db/auth.sql
 \ir db/observations.sql
 \ir db/quality.sql
-\ir db/auth.sql
 \ir db/friends.sql
+COMMIT;
