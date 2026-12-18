@@ -34,3 +34,11 @@ test('distance requires three seconds without tracking gaps', () => {
   near.check(13100, null, pose);
   assert.equal(near.check(13200, close, pose), false);
 });
+import { Inactivity } from '../lib/posture/detector';
+test('first inactivity alert requires 15 minutes of continuous stillness', () => {
+  const still = new Inactivity();
+  for (let t = 0; t < 900000; t += 500)
+    assert.equal(still.check(t, pose), false);
+  assert.ok(still.check(900000, pose));
+  assert.equal(still.check(900500, { ...pose, x: 450 }), false);
+});

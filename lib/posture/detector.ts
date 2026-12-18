@@ -105,3 +105,15 @@ export class Proximity {
     return this.hold.check(now, !!p && p.width > baseline.width * 1.25);
   }
 }
+export class Inactivity {
+  private hold = new ContinuousHold(900000);
+  private anchor?: Pose;
+  check(now: number, p: Pose | null) {
+    const a = this.anchor;
+    if (!p || !a || Math.hypot(a.x - p.x, a.y - p.y) > a.width * 0.03) {
+      this.anchor = p ?? undefined;
+      this.hold.check(now, false);
+    }
+    return this.hold.check(now, !!p);
+  }
+}
