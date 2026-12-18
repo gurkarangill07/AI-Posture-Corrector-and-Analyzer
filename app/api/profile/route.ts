@@ -26,11 +26,6 @@ function normalizeText(value: unknown, maxLength: number) {
   return value.trim().slice(0, maxLength);
 }
 
-function deriveUsername(email: string) {
-  const local = email.split('@')[0]?.trim().toLowerCase() ?? '';
-  return local || `user_${Date.now()}`;
-}
-
 function toProfilePayload(row: ProfileRow) {
   return {
     email: row.email ?? '',
@@ -78,38 +73,13 @@ export async function POST(req: NextRequest) {
     return new Response("Missing 'email' in request body.", { status: 400 });
   }
 
-  const existing = await query<{ id: number }>(
-    'SELECT id FROM users WHERE email = $1 ORDER BY id DESC LIMIT 1;',
-    [email]
+  const updated = await query<ProfileRow>(
+    `UPDATE users SET name = $2, lastname = $3
+     WHERE email = $1 RETURNING id, email, name, lastname, username;`,
+    [email, name || null, bio || null]
   );
-
-  let saved: ProfileRow | undefined;
-  if (existing.rows[0]) {
-    const updated = await query<ProfileRow>(
-      `
-        UPDATE users
-        SET name = $2, lastname = $3
-        WHERE id = $1
-        RETURNING id, email, name, lastname, username;
-      `,
-      [existing.rows[0].id, name || null, bio || null]
-    );
-    saved = updated.rows[0];
-  } else {
-    const inserted = await query<ProfileRow>(
-      `
-        INSERT INTO users (it, name, lastname, email, date, username, password)
-        VALUES ($1, $2, $3, $4, CURRENT_DATE, $5, $6)
-        RETURNING id, email, name, lastname, username;
-      `,
-      [null, name || null, bio || null, email, deriveUsername(email), 'local']
-    );
-    saved = inserted.rows[0];
-  }
-
-  if (!saved) {
-    return new Response('Failed to save profile.', { status: 500 });
-  }
+  const saved = updated.rows[0];
+  if (!saved) return new Response('Account not found.', { status: 404 });
 
   return Response.json({ ok: true, profile: toProfilePayload(saved) });
 }
