@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { BellPlus, Plus } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useReminders } from './reminder-provider';
@@ -30,7 +30,9 @@ export function RemindersPage() {
   const [editingIntervalForId, setEditingIntervalForId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [notificationPermission, setNotificationPermission] =
-    useState<NotificationPermission | 'unsupported'>('default');
+    useState<NotificationPermission | 'unsupported'>(() =>
+      typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+    );
 
   const enabledReminderCount = useMemo(
     () => reminders.filter((item) => item.enabled).length,
@@ -43,16 +45,6 @@ export function RemindersPage() {
     });
     return Array.from(deduped.values()).sort((a, b) => a.seconds - b.seconds);
   }, [customIntervalOptions]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (!('Notification' in window)) {
-      setNotificationPermission('unsupported');
-      return;
-    }
-
-    setNotificationPermission(window.Notification.permission);
-  }, []);
 
   const requestNotificationAccess = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {

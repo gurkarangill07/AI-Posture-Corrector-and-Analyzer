@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type Dispatch, 
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from './auth-provider';
 import { Button } from '@/components/ui/button';
-import { readSettings, reminderKey, type IntervalOption } from './reminder-settings';
+import { readSettings, reminderKey, type IntervalOption, type ReminderSettings } from './reminder-settings';
 import { advanceSchedule, enqueueAlerts, type Deadlines } from './reminder-schedule';
 import type { ReminderItem } from '@/types/app';
 
@@ -32,21 +32,40 @@ export function ReminderProvider({children}: {children: ReactNode}) {
 }
 
 function AccountReminders({storageKey, children}: {storageKey: string; children: ReactNode}) {
-  const [initial] = useState(() => {
+  const [settings, setSettings] = useState(() => {
     try { return readSettings(window.localStorage.getItem(storageKey)); }
     catch { return readSettings(null); }
   });
-  const [reminders, setReminders] = useState(initial.reminders);
-  const [customIntervalOptions, setCustomIntervalOptions] = useState(initial.intervals);
+  const { reminders, intervals: customIntervalOptions } = settings;
+  const latest = useRef(settings);
   const [storageError, setStorageError] = useState(false);
-  useEffect(() => {
+
+  // A custom interval edits both fields in one action. Keep the second edit
+  // based on the first even while React is batching their state updates.
+  function change<K extends keyof ReminderSettings>(key: K, action: SetStateAction<ReminderSettings[K]>) {
+    const value = typeof action === 'function' ? action(latest.current[key]) : action;
+    const next = { ...latest.current, [key]: value };
+    latest.current = next;
+    setSettings(next);
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ reminders, intervals: customIntervalOptions }));
+      window.localStorage.setItem(storageKey, JSON.stringify(next));
       setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [storageKey, reminders, customIntervalOptions]);
+  }
+  const setReminders: Preferences['setReminders'] = action => change('reminders', action);
+  const setCustomIntervalOptions: Preferences['setCustomIntervalOptions'] = action => change('intervals', action);
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== storageKey) return;
+      latest.current = readSettings(event.newValue);
+      setSettings(latest.current);
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [storageKey]);
 
   const [alerts, setAlerts] = useState<ReminderItem[]>([]);
   const active = alerts[0];
