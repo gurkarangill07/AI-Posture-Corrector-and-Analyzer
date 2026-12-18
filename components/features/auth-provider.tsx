@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    const initial = window.setTimeout(() => void refresh(), 0);
     const check = () => { if (!document.hidden) void refresh(); };
     const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('sauron-auth') : null;
     if (bus) bus.onmessage = () => { void refresh(); };
@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('pageshow', check);
     const timer = window.setInterval(check, 60000);
     return () => {
-      ++requestId.current;
+      window.clearTimeout(initial);
       bus?.close();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
