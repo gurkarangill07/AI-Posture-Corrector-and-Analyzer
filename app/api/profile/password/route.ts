@@ -1,6 +1,6 @@
 import { validNewPassword, passwordRule } from '@/lib/password-policy';
 import type { NextRequest } from 'next/server';
-import { createHash } from 'node:crypto';
+import { hashPassword, passwordMatches } from '@/lib/password';
 import { query } from '@/lib/db';
 
 export const runtime = 'nodejs';
@@ -18,18 +18,6 @@ type UserPasswordRow = {
 
 function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
-}
-
-function hashPassword(password: string) {
-  return `sha256:${createHash('sha256').update(password).digest('hex')}`;
-}
-
-function passwordMatches(input: string, stored: string | null) {
-  if (!stored) return false;
-  if (stored.startsWith('sha256:')) {
-    return stored === hashPassword(input);
-  }
-  return stored === input;
 }
 
 export async function POST(req: NextRequest) {
@@ -73,19 +61,19 @@ export async function POST(req: NextRequest) {
     return new Response('Account not found.', { status: 404 });
   }
 
-  if (!passwordMatches(currentPassword, user.password)) {
+  if (!await passwordMatches(currentPassword, user.password)) {
     return new Response('Current password is incorrect.', { status: 401 });
   }
 
-  const nextPasswordHash = hashPassword(newPassword);
+  const nextPasswordHash = await hashPassword(newPassword);
   const updated = await query<{ id: number }>(
     `
       UPDATE users
       SET password = $2
-      WHERE id = $1
+      WHERE id = $1 AND password = $3
       RETURNING id;
     `,
-    [user.id, nextPasswordHash]
+    [user.id, nextPasswordHash, user.password]
   );
 
   if (!updated.rows[0]) {

@@ -1,6 +1,6 @@
 import { validNewPassword, passwordRule } from '@/lib/password-policy';
 import type { NextRequest } from 'next/server';
-import { createHash } from 'node:crypto';
+import { hashPassword } from '@/lib/password';
 import { query } from '@/lib/db';
 
 export const runtime = 'nodejs';
@@ -25,10 +25,6 @@ function deriveUsername(email: string) {
   return local || `user_${Date.now()}`;
 }
 
-function hashPassword(password: string) {
-  return `sha256:${createHash('sha256').update(password).digest('hex')}`;
-}
-
 export async function POST(req: NextRequest) {
   const body: SignUpBody = (await req.json().catch(() => ({}))) ?? {};
   const email = typeof body.email === 'string' ? normalizeEmail(body.email) : '';
@@ -41,7 +37,7 @@ export async function POST(req: NextRequest) {
   if (!validNewPassword(password)) return new Response(passwordRule, { status: 400 });
 
   const username = deriveUsername(email).slice(0, 100);
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPassword(password);
 
   const inserted = await query<UserRow>(
     `
