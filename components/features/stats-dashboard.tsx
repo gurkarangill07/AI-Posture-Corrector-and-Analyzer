@@ -22,71 +22,15 @@ import { useAuth } from '@/components/features/auth-provider';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
-function formatHourLabel(date: Date) {
-  return date.toLocaleTimeString([], {
-    hour: 'numeric',
-    hour12: true
-  });
-}
-
-function formatMinuteLabel(date: Date) {
-  return date.toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true
-  });
-}
-
-function getCurrentHourRangeLabel(now: Date) {
-  const start = new Date(now);
-  start.setMinutes(0, 0, 0);
-
-  const end = new Date(start);
-  end.setHours(end.getHours() + 1);
-
-  return `${formatHourLabel(start)} - ${formatHourLabel(end)}`;
-}
-
-function getCurrentHourTrendLabels(now: Date) {
-  const start = new Date(now);
-  start.setMinutes(0, 0, 0);
-
-  const labels: string[] = [];
-  for (let minute = 0; minute <= 60; minute += 10) {
-    const point = new Date(start);
-    point.setMinutes(minute);
-    labels.push(formatMinuteLabel(point));
-  }
-
-  return labels;
-}
-
-function formatHours(hours: number) {
-  if (!Number.isFinite(hours)) return '0';
-  if (Number.isInteger(hours)) return String(hours);
-  return hours.toFixed(2).replace(/\.?0+$/, '');
-}
+import {duration,trendPoint} from '@/lib/trend';
 
 export function StatsDashboard() {
-  const { stats, loading: statsLoading, error: statsError } = useLiveStats();
+  const result = useLiveStats();
+  const stats = result?.stats;
   const { userEmail } = useAuth();
   const [shareOpen, setShareOpen] = useState(false);
-  const [timeRangeLabel, setTimeRangeLabel] = useState(getCurrentHourRangeLabel(new Date()));
-  const [trendLabels, setTrendLabels] = useState(getCurrentHourTrendLabels(new Date()));
   const [leaderboardUsers, setLeaderboardUsers] = useState<{ name: string; score: number }[]>([]);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const updateLabel = () => {
-      const now = new Date();
-      setTimeRangeLabel(getCurrentHourRangeLabel(now));
-      setTrendLabels(getCurrentHourTrendLabels(now));
-    };
-
-    updateLabel();
-    const interval = window.setInterval(updateLabel, 60_000);
-    return () => window.clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,40 +86,12 @@ export function StatsDashboard() {
     };
   }, [userEmail]);
 
-  const badPostureTimeline = useMemo(() => {
-    const points = trendLabels.length;
-    if (points === 0) return [];
-    return Array.from({ length: points }, (_, index) => {
-      const ratio = (index + 1) / points;
-      return Math.round(stats.badPostureCount * ratio);
-    });
-  }, [stats.badPostureCount, trendLabels]);
-
-  const activityRows = useMemo(
-    () =>
-      Object.entries(stats.activityBreakdown).map(([name, count], index) => ({
-        id: `${name}-${index}`,
-        name,
-        hours: count
-      })),
-    [stats.activityBreakdown]
-  );
-
-  const chartData = useMemo(
-    () => ({
-      labels: trendLabels,
-      datasets: [
-        {
-          label: 'Bad posture count',
-          data: badPostureTimeline,
-          borderColor: '#ffb000',
-          backgroundColor: 'rgba(255, 176, 0, 0.15)',
-          tension: 0.2
-        }
-      ]
-    }),
-    [badPostureTimeline, trendLabels]
-  );
+  const activityRows = Object.entries(stats?.activityBreakdown ?? {}).map(([name,seconds])=>({id:name,name,seconds}));
+  const chartData=useMemo(()=>({
+    labels:stats?.buckets.map(b=>new Date(b.startMs).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))??[],
+    datasets:[{label:'Time with a posture or distance issue (%)',data:stats?.buckets.map(trendPoint)??[],
+      spanGaps:false,borderColor:'#ffb000',backgroundColor:'#ffb000',tension:0}]
+  }),[stats]);
 
   const chartOptions = {
     responsive: true,
@@ -193,12 +109,14 @@ export function StatsDashboard() {
         grid: { color: 'rgba(255,255,255,0.08)' }
       },
       y: {
+        min:0,max:100,
         ticks: { color: '#666' },
         grid: { color: 'rgba(255,255,255,0.08)' }
       }
     }
   };
 
+  if (!stats) return <p role="status">{result?.error ?? 'Loading observations…'}</p>;
   const currentScore = stats.userScore;
 
   return (
@@ -222,20 +140,20 @@ export function StatsDashboard() {
             </div>
             <div className="relative">
               <p className="hud-label">Time Range</p>
-              <h2 className="mt-1.5 font-mono text-xl font-bold tracking-[0.07em] text-[var(--text)]">{timeRangeLabel}</h2>
+              <h2 className="mt-1.5 font-mono text-xl font-bold tracking-[0.07em] text-[var(--text)]">Last 24 hours</h2>
               <div className="mt-4 grid grid-cols-1 gap-3">
                 <div className="rounded-sm border border-white/10 bg-black/45 p-3.5">
-                  <p className="hud-label">User Failures</p>
+                  <p className="hud-label">Posture or distance issues</p>
                   <motion.p
-                    key={stats.userFailureCount}
+                    key={stats.affectedSeconds}
                     initial={{ scale: 1.08 }}
                     animate={{ scale: 1 }}
                     className="mt-1.5 font-mono text-2xl font-bold text-[var(--accent-3)]"
                   >
-                    {stats.userFailureCount}
+                    {duration(stats.affectedSeconds)}
                   </motion.p>
-                  {statsLoading ? <p className="mt-1 text-xs soft-text">Loading...</p> : null}
-                  {statsError ? <p className="mt-1 text-xs text-[var(--accent-2)]">{statsError}</p> : null}
+                  <p className="mt-1 text-xs soft-text">Posture {duration(stats.badSeconds)} · Distance {duration(stats.closeSeconds)}</p>
+                  {result?.error ? <p className="mt-1 text-xs text-[var(--accent-2)]">{result?.error}</p> : null}
                 </div>
               </div>
             </div>
@@ -248,16 +166,16 @@ export function StatsDashboard() {
             </div>
             <div className="relative">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="hud-title text-base">Current Score</h3>
-                <Button variant="secondary" className="h-9 px-3" onClick={() => setShareOpen(true)}>
+                <h3 className="hud-title text-base">7-day Score</h3>
+                <Button variant="secondary" className="h-9 px-3" disabled={currentScore===null} onClick={() => setShareOpen(true)}>
                   <Share2 className="mr-2 h-4 w-4" /> Share
                 </Button>
               </div>
               <div className="mt-5 flex items-center justify-center gap-2.5 rounded-sm border border-white/10 bg-black/45 py-5">
-                <span className="font-mono text-4xl font-extrabold text-[var(--text)]">{currentScore}</span>
+                <span className="font-mono text-4xl font-extrabold text-[var(--text)]">{currentScore ?? '—'}</span>
                 <Flame className="h-8 w-8 text-[var(--accent-2)]" />
               </div>
-              <p className="mt-3 soft-text">Your score updates after each session.</p>
+              <p className="mt-3 soft-text"> {currentScore===null ? 'Track '+duration(60-stats.weekSeconds)+' more to unlock your score.' : 'Good posture and distance across '+duration(stats.weekSeconds)+' of tracked time.'}</p>
             </div>
           </Card>
         </motion.div>
@@ -273,8 +191,8 @@ export function StatsDashboard() {
               <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_15px,rgba(255,255,255,0.03)_16px)]" />
             </div>
             <div className="relative">
-              <h3 className="hud-title text-base">Real-Time Trend</h3>
-              <p className="mt-1 soft-text">Posture event trend for the selected time window</p>
+              <h3 className="hud-title text-base">Hourly trend</h3>
+              <p className="mt-1 soft-text">Last 24 hours · Gaps indicate no tracking.</p>
               <div className="mt-3 h-56 rounded-sm border border-white/10 bg-black/35 p-2.5 lg:h-64">
                 <Line data={chartData} options={chartOptions} />
               </div>
@@ -294,13 +212,13 @@ export function StatsDashboard() {
               <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_15px,rgba(255,255,255,0.03)_16px)]" />
             </div>
             <div className="relative">
-              <h3 className="hud-title text-base">Activity Hours</h3>
+              <h3 className="hud-title text-base">Activity · Last 24 hours</h3>
               <div className="mt-2.5 space-y-2.5">
                 {activityRows.length > 0 ? (
                   activityRows.map((activity) => (
                     <div key={activity.id} className="flex items-center justify-between rounded-sm border border-white/10 bg-black/45 px-3.5 py-2.5">
                       <span className="font-mono text-sm uppercase tracking-[0.1em] text-[var(--text)]">{activity.name}</span>
-                      <span className="font-mono text-sm font-semibold text-[var(--text)]">{formatHours(activity.hours)} hr</span>
+                      <span className="font-mono text-sm font-semibold text-[var(--text)]">{duration(activity.seconds)}</span>
                     </div>
                   ))
                 ) : (
@@ -318,7 +236,7 @@ export function StatsDashboard() {
               <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_15px,rgba(255,255,255,0.03)_16px)]" />
             </div>
             <div className="relative">
-              <h3 className="hud-title text-base">Friends Leaderboard</h3>
+              <h3 className="hud-title text-base">Friends · 7-day scores</h3>
               <div className="mt-2.5 space-y-2.5">
                 {leaderboardUsers.map((user, index) => (
                   <div key={`${user.name}-${index}`} className="flex items-center justify-between rounded-sm border border-white/10 bg-black/45 px-3.5 py-2.5">
@@ -343,7 +261,7 @@ export function StatsDashboard() {
           </Card>
         </motion.div>
 
-        <SharePopup open={shareOpen} onClose={() => setShareOpen(false)} currentScore={currentScore} />
+        {currentScore !== null && <SharePopup open={shareOpen} onClose={() => setShareOpen(false)} currentScore={currentScore} />}
       </div>
     </div>
   );
@@ -419,11 +337,11 @@ function SharePopup({
 
   return (
     <Modal open={open} onClose={onClose}>
-      <h4 className="hud-title text-lg">Share Current Score</h4>
+      <h4 className="hud-title text-lg">Share 7-day Score</h4>
       <p className="mt-1 soft-text">Generate a score card image with your current score.</p>
 
       <div className="mt-4 rounded-sm border border-white/10 bg-black/45 px-4 py-5">
-        <p className="hud-label">Current Score</p>
+        <p className="hud-label">7-day Score</p>
         <div className="mt-3 flex items-center gap-2 font-mono text-4xl font-extrabold text-[var(--text)]">
           <span>{currentScore}</span>
           <Flame className="h-7 w-7 text-[var(--accent-2)]" />
