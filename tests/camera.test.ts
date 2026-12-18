@@ -42,3 +42,27 @@ test('stopping while camera permission is pending releases late tracks without r
   assert.equal(closed, 1);
   assert.equal(stopped, 1);
 });
+test('no WebGL reports an actionable error without asking for camera permission', async (t) => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { clearInterval },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => null }) },
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'document');
+  });
+  const result = await new Promise<string>((resolve) => {
+    monitor({} as HTMLVideoElement, {
+      activity: () => 'Studying',
+      report: () => {},
+      emit: () => assert.fail(),
+      stop: resolve,
+      alert: () => {},
+    });
+  });
+  assert.match(result, /WebGL is unavailable/);
+});

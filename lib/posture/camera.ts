@@ -14,7 +14,12 @@ import { Observations, type Activity, type Observation } from './observations';
 // is fetched from Google. Camera frames and landmarks stay in this tab.
 const MODEL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+class MissingWebGL extends Error {}
 async function loadDetector(signal: AbortSignal) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+  if (!context) throw new MissingWebGL();
+  context.getExtension('WEBGL_lose_context')?.loseContext();
   const { FilesetResolver, PoseLandmarker } =
     await import('@mediapipe/tasks-vision');
   const files = await FilesetResolver.forVisionTasks('/api/vision');
@@ -168,8 +173,12 @@ export function monitor(
       video.srcObject = stream;
       await video.play();
       if (!abort.signal.aborted) timer = window.setInterval(tick, 125);
-    } catch {
-      fail(issue);
+    } catch (error) {
+      fail(
+        error instanceof MissingWebGL
+          ? 'WebGL is unavailable. Enable graphics acceleration or use a WebGL-compatible browser.'
+          : issue,
+      );
     }
   }
   void start();
