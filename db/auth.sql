@@ -20,3 +20,16 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
     expires_at timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS auth_sessions_expiry ON auth_sessions(expires_at);
+
+-- v1 used lastname as the editable biography. Preserve the source column for
+-- review, but copy only once so clearing a bio survives repeated migrations.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_attribute WHERE attrelid = 'users'::regclass
+    AND attname = 'bio' AND NOT attisdropped
+  ) THEN
+    ALTER TABLE users ADD COLUMN bio varchar(500);
+    UPDATE users SET bio = lastname WHERE lastname IS NOT NULL;
+  END IF;
+END $$;

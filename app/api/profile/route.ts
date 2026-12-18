@@ -8,7 +8,7 @@ type ProfileRow = {
   id: number;
   email: string | null;
   name: string | null;
-  lastname: string | null;
+  bio: string | null;
   username: string | null;
 };
 
@@ -26,7 +26,7 @@ function toProfilePayload(row: ProfileRow) {
   return {
     email: row.email ?? '',
     name: row.name ?? '',
-    bio: row.lastname ?? '',
+    bio: row.bio ?? '',
     username: row.username ?? ''
   };
 }
@@ -37,7 +37,7 @@ export async function GET() {
 
   const result = await query<ProfileRow>(
     `
-      SELECT id, email, name, lastname, username
+      SELECT id, email, name, bio, username
       FROM users
       WHERE id = $1
       ORDER BY id DESC
@@ -62,8 +62,8 @@ export async function POST(req: NextRequest) {
   const bio = normalizeText(body.bio, 100);
 
   const updated = await query<ProfileRow>(
-    `UPDATE users SET name = $2, lastname = $3
-     WHERE id = $1 RETURNING id, email, name, lastname, username;`,
+    `UPDATE users SET name = $2, bio = $3
+     WHERE id = $1 RETURNING id, email, name, bio, username;`,
     [user.id, name || null, bio || null]
   );
   const saved = updated.rows[0];
