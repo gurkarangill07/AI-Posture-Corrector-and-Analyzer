@@ -3,7 +3,7 @@
 import { passwordRule } from '@/lib/password-policy';
 
 import Image from 'next/image';
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut, UserPlus } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -36,18 +36,14 @@ export function ProfilePage() {
     }[]
   >([]);
 
-  const activeEmail = useMemo(() => {
-    if (userEmail && userEmail.includes('@')) return userEmail;
-    return 'demo@example.com';
-  }, [userEmail]);
+  const activeEmail = userEmail ?? '';
 
   useEffect(() => {
     let cancelled = false;
 
     const loadProfile = async () => {
       try {
-        const params = new URLSearchParams({ email: activeEmail });
-        const response = await fetch(`/api/profile?${params.toString()}`, {
+        const response = await fetch('/api/profile', {
           method: 'GET',
           cache: 'no-store'
         });
@@ -152,7 +148,6 @@ export function ProfilePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: activeEmail,
           name,
           bio
         })
@@ -186,7 +181,6 @@ export function ProfilePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: activeEmail,
           currentPassword,
           newPassword
         })
@@ -285,9 +279,13 @@ export function ProfilePage() {
     }
   };
 
-  const onSignOut = () => {
-    logout();
-    router.replace('/login');
+  const onSignOut = async () => {
+    try {
+      await logout();
+      router.replace('/login');
+    } catch {
+      setProfileStatus('Unable to sign out. Check your connection and retry.');
+    }
   };
 
   return (

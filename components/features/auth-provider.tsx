@@ -1,99 +1,91 @@
 'use client';
 
 import {
-  createContext,
-  ReactNode,
-  useContext,
-  useEffect,
-  useMemo,
-  useState
+  createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState
 } from 'react';
-
-const AUTH_STORAGE_KEY = 'postureos-auth';
-const AUTH_EMAIL_KEY = 'postureos-auth-email';
-const AUTH_COOKIE_KEY = 'postureos-auth';
 
 type AuthContextType = {
   ready: boolean;
   isAuthenticated: boolean;
   userEmail: string | null;
-  login: (email: string, password: string) => boolean;
-  logout: () => void;
+  login: () => Promise<void>;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const channel = useRef<BroadcastChannel | null>(null);
 
-  useEffect(() => {
-    const current = window.localStorage.getItem(AUTH_STORAGE_KEY);
-    const currentEmail = window.localStorage.getItem(AUTH_EMAIL_KEY);
-
-    if (current === '1') {
-      document.cookie = `${AUTH_COOKIE_KEY}=1; Path=/; Max-Age=2592000; SameSite=Lax`;
-    } else {
-      document.cookie = `${AUTH_COOKIE_KEY}=; Path=/; Max-Age=0; SameSite=Lax`;
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    try {
+      const response = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Session unavailable');
+      const { user } = await response.json();
+      if (requestId.current !== id) return false;
+      setUserEmail(user?.email ?? null);
+      setUnavailable(false);
+      setReady(true);
+      return Boolean(user?.email);
+    } catch {
+      if (requestId.current === id) setUnavailable(true);
+      return false;
     }
-
-    setIsAuthenticated(current === '1');
-    setUserEmail(current === '1' ? currentEmail : null);
-    setReady(true);
-
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === AUTH_STORAGE_KEY || event.key === AUTH_EMAIL_KEY) {
-        const nextAuth = window.localStorage.getItem(AUTH_STORAGE_KEY);
-        const nextEmail = window.localStorage.getItem(AUTH_EMAIL_KEY);
-        setIsAuthenticated(nextAuth === '1');
-        setUserEmail(nextAuth === '1' ? nextEmail : null);
-      }
-    };
-
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const login = (email: string, password: string) => {
-    if (!email.trim() || !password.trim()) return false;
+  useEffect(() => {
+    void refresh();
+    const check = () => { if (!document.hidden) void refresh(); };
+    const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('sauron-auth') : null;
+    if (bus) bus.onmessage = () => { void refresh(); };
+    channel.current = bus;
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    const timer = window.setInterval(check, 60000);
+    return () => {
+      ++requestId.current;
+      bus?.close();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [refresh]);
 
-    const normalizedEmail = email.trim().toLowerCase();
-    window.localStorage.setItem(AUTH_STORAGE_KEY, '1');
-    window.localStorage.setItem(AUTH_EMAIL_KEY, normalizedEmail);
-    document.cookie = `${AUTH_COOKIE_KEY}=1; Path=/; Max-Age=2592000; SameSite=Lax`;
-    setIsAuthenticated(true);
-    setUserEmail(normalizedEmail);
-    return true;
+  const login = async () => {
+    if (!await refresh()) throw new Error('Unable to verify session. Allow cookies and retry.');
+    channel.current?.postMessage('refresh');
   };
 
-  const logout = () => {
-    window.localStorage.removeItem(AUTH_STORAGE_KEY);
-    window.localStorage.removeItem(AUTH_EMAIL_KEY);
-    document.cookie = `${AUTH_COOKIE_KEY}=; Path=/; Max-Age=0; SameSite=Lax`;
-    setIsAuthenticated(false);
+  const logout = async () => {
+    const response = await fetch('/api/auth/logout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    });
+    if (!response.ok) throw new Error('Sign out failed');
+    ++requestId.current;
     setUserEmail(null);
+    channel.current?.postMessage('refresh');
   };
 
-  const value = useMemo(
-    () => ({
-      ready,
-      isAuthenticated,
-      userEmail,
-      login,
-      logout
-    }),
-    [ready, isAuthenticated, userEmail]
-  );
+  if (unavailable && !ready) {
+    return <button className="m-8" onClick={() => void refresh()}>Session unavailable. Retry</button>;
+  }
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider key={userEmail} value={{
+      ready, isAuthenticated: Boolean(userEmail), userEmail, login, logout
+    }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within AuthProvider');
-  }
-
+  if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
 }

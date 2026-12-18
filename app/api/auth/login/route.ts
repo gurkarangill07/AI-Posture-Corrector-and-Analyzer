@@ -1,3 +1,5 @@
+import { cookies } from 'next/headers';
+import { issueSession, sessionName, sessionLifetime } from '@/lib/session';
 import type { NextRequest } from 'next/server';
 import { hashPassword, passwordMatches } from '@/lib/password';
 import { query } from '@/lib/db';
@@ -11,6 +13,7 @@ type LoginBody = {
 
 type UserRow = {
   id: number;
+  auth_version: string;
   email: string | null;
   username: string | null;
   password: string | null;
@@ -30,7 +33,7 @@ export async function POST(req: NextRequest) {
   }
 
   const result = await query<UserRow>(
-    'SELECT id, email, username, password FROM users WHERE email = $1 LIMIT 1;',
+    'SELECT id, auth_version, email, username, password FROM users WHERE email = $1 LIMIT 1;',
     [email]
   );
 
@@ -47,6 +50,12 @@ export async function POST(req: NextRequest) {
     if (!updated.rowCount) return new Response('Sign in again.', { status: 409 });
   }
 
+  const jar = await cookies();
+  const token = await issueSession(user.id, user.auth_version, jar.get(sessionName)?.value);
+  jar.set(sessionName, token, {
+    path: '/', maxAge: sessionLifetime, sameSite: 'lax', httpOnly: true,
+    secure: process.env.NODE_ENV === 'production' || req.nextUrl.protocol === 'https:'
+  });
   return Response.json({
     ok: true,
     user: {

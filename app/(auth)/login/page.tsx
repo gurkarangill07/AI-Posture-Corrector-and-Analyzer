@@ -44,12 +44,7 @@ export default function LoginPage() {
         throw new Error(message || `Login failed (${response.status})`);
       }
 
-      const ok = login(email, password);
-      if (!ok) {
-        setStatus('Login state update failed.');
-        return;
-      }
-
+      await login();
       router.replace('/dashboard');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Unable to login.');
