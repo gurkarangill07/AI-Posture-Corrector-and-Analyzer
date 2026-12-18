@@ -70,6 +70,7 @@ export type CoachWeeklyRecommendationRow = {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  allowExitOnIdle: true,
 });
 
 export async function query<T extends QueryResultRow = QueryResultRow>(
