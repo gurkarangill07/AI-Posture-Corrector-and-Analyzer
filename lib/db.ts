@@ -1,4 +1,4 @@
-import { Pool, type QueryResultRow } from "pg";
+import { Pool, type QueryResultRow } from 'pg';
 
 export type HistoryRow = {
   session_id: string;
@@ -39,7 +39,7 @@ const pool = new Pool({
 
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
-  params?: unknown[]
+  params?: unknown[],
 ): Promise<{ rows: T[]; rowCount: number }> {
   const result = await pool.query<T>(text, params);
   return { rows: result.rows, rowCount: result.rowCount ?? 0 };
@@ -52,9 +52,7 @@ export async function saveCoachChatMessage(params: {
   model?: string;
   usedFallback?: boolean;
 }): Promise<CoachChatHistoryRow | null> {
-
   const userIdentifier = params.userId;
-
 
   const inserted = await query<CoachChatHistoryRow>(
     `
@@ -75,7 +73,7 @@ export async function saveCoachChatMessage(params: {
       params.answer,
       params.model ?? null,
       Boolean(params.usedFallback),
-    ]
+    ],
   );
 
   return inserted.rows[0] ?? null;
@@ -97,7 +95,7 @@ export async function getCoachChatHistory(params: {
       ORDER BY created_at DESC, id DESC
       LIMIT $2;
     `,
-    [userIdentifier, safeLimit]
+    [userIdentifier, safeLimit],
   );
 
   // API/UI render chat in chronological order.
@@ -105,7 +103,7 @@ export async function getCoachChatHistory(params: {
 }
 
 export async function getLatestCoachWeeklyRecommendation(
-  userId: string
+  userId: string,
 ): Promise<CoachWeeklyRecommendationRow | null> {
   const identifier = userId;
 
@@ -116,7 +114,7 @@ export async function getLatestCoachWeeklyRecommendation(
       WHERE user_identifier = $1 AND user_id=(SELECT id FROM users WHERE email=$1)
       LIMIT 1;
     `,
-    [identifier]
+    [identifier],
   );
 
   return rec.rows[0] ?? null;
@@ -128,7 +126,6 @@ export async function upsertCoachWeeklyRecommendation(params: {
   model?: string;
   sourceLatestDataAt?: Date | string | null;
 }): Promise<CoachWeeklyRecommendationRow | null> {
-
   const identifier = params.userId;
 
   const sourceLatestDataAt = params.sourceLatestDataAt ?? null;
@@ -153,20 +150,16 @@ export async function upsertCoachWeeklyRecommendation(params: {
         generated_at = NOW()
       RETURNING *;
     `,
-    [
-      identifier,
-      params.recommendation,
-      params.model ?? null,
-      sourceLatestDataAt,
-    ]
+    [identifier, params.recommendation, params.model ?? null, sourceLatestDataAt],
   );
 
   return saved.rows[0] ?? null;
 }
 
 // Preserve the coach interface. Both issue fields now represent measured seconds.
-export async function getUserHistory(email:string, fromTs:number):Promise<HistoryRow[]>{
-  const result=await query<HistoryRow>(`
+export async function getUserHistory(email: string, fromTs: number): Promise<HistoryRow[]> {
+  const result = await query<HistoryRow>(
+    `
     WITH samples AS (
       SELECT o.*, extract(epoch FROM least(now(),ended_at) -
         greatest(started_at,to_timestamp($2))) AS duration
@@ -179,17 +172,24 @@ export async function getUserHistory(email:string, fromTs:number):Promise<Histor
       sum(CASE WHEN too_close THEN duration ELSE 0 END)::float8 AS too_close_count,
       (sum(duration)/60)::float8 AS session_time_minutes
     FROM samples GROUP BY user_id,session_id,activity ORDER BY max(ended_at)
-  `,[email,fromTs]);
+  `,
+    [email, fromTs],
+  );
   return result.rows;
 }
 
-export async function getLeaderboard(owner?:number){
-  return (await query<{name:string;score:number}>(`
+export async function getLeaderboard(owner?: number) {
+  return (
+    await query<{ name: string; score: number }>(
+      `
     SELECT CASE WHEN $1::integer IS NULL THEN u.username
       ELSE coalesce(nullif(trim(u.name),''),u.username) END AS name, q.score
     FROM weekly_quality q JOIN users u ON q.user_id=u.id
     WHERE q.score IS NOT NULL AND u.username IS NOT NULL AND
       ($1 IS NULL OR EXISTS (SELECT 1 FROM friend_links f WHERE f.owner_id=$1 AND f.friend_id=u.id))
     ORDER BY q.score DESC,name,u.id LIMIT 200
-  `,[owner??null])).rows;
+  `,
+      [owner ?? null],
+    )
+  ).rows;
 }

@@ -7,7 +7,7 @@ import {
   LinearScale,
   LineElement,
   PointElement,
-  Tooltip
+  Tooltip,
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { Flame, Share2 } from 'lucide-react';
@@ -22,7 +22,7 @@ import { useAuth } from '@/components/features/auth-provider';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
-import {duration,trendPoint} from '@/lib/trend';
+import { duration, trendPoint } from '@/lib/trend';
 
 export function StatsDashboard() {
   const result = useLiveStats();
@@ -46,7 +46,7 @@ export function StatsDashboard() {
         setLeaderboardError(null);
         const response = await fetch(`/api/friends/leaderboard`, {
           method: 'GET',
-          cache: 'no-store'
+          cache: 'no-store',
         });
         if (!response.ok) {
           throw new Error(`Leaderboard API failed (${response.status})`);
@@ -61,7 +61,7 @@ export function StatsDashboard() {
         const entries = Array.isArray(data.entries)
           ? data.entries.map((entry) => ({
               name: entry.name ?? 'Unknown',
-              score: Number(entry.score ?? 0)
+              score: Number(entry.score ?? 0),
             }))
           : [];
 
@@ -85,12 +85,30 @@ export function StatsDashboard() {
     };
   }, [userEmail]);
 
-  const activityRows = Object.entries(stats?.activityBreakdown ?? {}).map(([name,seconds])=>({id:name,name,seconds}));
-  const chartData=useMemo(()=>({
-    labels:stats?.buckets.map(b=>new Date(b.startMs).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))??[],
-    datasets:[{label:'Time with a posture or distance issue (%)',data:stats?.buckets.map(trendPoint)??[],
-      spanGaps:false,borderColor:'#ffb000',backgroundColor:'#ffb000',tension:0}]
-  }),[stats]);
+  const activityRows = Object.entries(stats?.activityBreakdown ?? {}).map(([name, seconds]) => ({
+    id: name,
+    name,
+    seconds,
+  }));
+  const chartData = useMemo(
+    () => ({
+      labels:
+        stats?.buckets.map((b) =>
+          new Date(b.startMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        ) ?? [],
+      datasets: [
+        {
+          label: 'Time with a posture or distance issue (%)',
+          data: stats?.buckets.map(trendPoint) ?? [],
+          spanGaps: false,
+          borderColor: '#ffb000',
+          backgroundColor: '#ffb000',
+          tension: 0,
+        },
+      ],
+    }),
+    [stats],
+  );
 
   const chartOptions = {
     responsive: true,
@@ -98,21 +116,22 @@ export function StatsDashboard() {
     plugins: {
       legend: {
         labels: {
-          color: '#eee'
-        }
-      }
+          color: '#eee',
+        },
+      },
     },
     scales: {
       x: {
         ticks: { color: '#666' },
-        grid: { color: 'rgba(255,255,255,0.08)' }
+        grid: { color: 'rgba(255,255,255,0.08)' },
       },
       y: {
-        min:0,max:100,
+        min: 0,
+        max: 100,
         ticks: { color: '#666' },
-        grid: { color: 'rgba(255,255,255,0.08)' }
-      }
-    }
+        grid: { color: 'rgba(255,255,255,0.08)' },
+      },
+    },
   };
 
   if (!stats) return <p role="status">{result?.error ?? 'Loading observations…'}</p>;
@@ -139,7 +158,9 @@ export function StatsDashboard() {
             </div>
             <div className="relative">
               <p className="hud-label">Time Range</p>
-              <h2 className="mt-1.5 font-mono text-xl font-bold tracking-[0.07em] text-[var(--text)]">Last 24 hours</h2>
+              <h2 className="mt-1.5 font-mono text-xl font-bold tracking-[0.07em] text-[var(--text)]">
+                Last 24 hours
+              </h2>
               <div className="mt-4 grid grid-cols-1 gap-3">
                 <div className="rounded-sm border border-white/10 bg-black/45 p-3.5">
                   <p className="hud-label">Posture or distance issues</p>
@@ -151,8 +172,12 @@ export function StatsDashboard() {
                   >
                     {duration(stats.affectedSeconds)}
                   </motion.p>
-                  <p className="mt-1 text-xs soft-text">Posture {duration(stats.badSeconds)} · Distance {duration(stats.closeSeconds)}</p>
-                  {result?.error ? <p className="mt-1 text-xs text-[var(--accent-2)]">{result?.error}</p> : null}
+                  <p className="mt-1 text-xs soft-text">
+                    Posture {duration(stats.badSeconds)} · Distance {duration(stats.closeSeconds)}
+                  </p>
+                  {result?.error ? (
+                    <p className="mt-1 text-xs text-[var(--accent-2)]">{result?.error}</p>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -166,15 +191,29 @@ export function StatsDashboard() {
             <div className="relative">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="hud-title text-base">7-day Score</h3>
-                <Button variant="secondary" className="h-9 px-3" disabled={currentScore===null} onClick={() => setShareOpen(true)}>
+                <Button
+                  variant="secondary"
+                  className="h-9 px-3"
+                  disabled={currentScore === null}
+                  onClick={() => setShareOpen(true)}
+                >
                   <Share2 className="mr-2 h-4 w-4" /> Share
                 </Button>
               </div>
               <div className="mt-5 flex items-center justify-center gap-2.5 rounded-sm border border-white/10 bg-black/45 py-5">
-                <span className="font-mono text-4xl font-extrabold text-[var(--text)]">{currentScore ?? '—'}</span>
+                <span className="font-mono text-4xl font-extrabold text-[var(--text)]">
+                  {currentScore ?? '—'}
+                </span>
                 <Flame className="h-8 w-8 text-[var(--accent-2)]" />
               </div>
-              <p className="mt-3 soft-text"> {currentScore===null ? 'Track '+duration(60-stats.weekSeconds)+' more to unlock your score.' : 'Good posture and distance across '+duration(stats.weekSeconds)+' of tracked time.'}</p>
+              <p className="mt-3 soft-text">
+                {' '}
+                {currentScore === null
+                  ? 'Track ' + duration(60 - stats.weekSeconds) + ' more to unlock your score.'
+                  : 'Good posture and distance across ' +
+                    duration(stats.weekSeconds) +
+                    ' of tracked time.'}
+              </p>
             </div>
           </Card>
         </motion.div>
@@ -215,9 +254,16 @@ export function StatsDashboard() {
               <div className="mt-2.5 space-y-2.5">
                 {activityRows.length > 0 ? (
                   activityRows.map((activity) => (
-                    <div key={activity.id} className="flex items-center justify-between rounded-sm border border-white/10 bg-black/45 px-3.5 py-2.5">
-                      <span className="font-mono text-sm uppercase tracking-[0.1em] text-[var(--text)]">{activity.name}</span>
-                      <span className="font-mono text-sm font-semibold text-[var(--text)]">{duration(activity.seconds)}</span>
+                    <div
+                      key={activity.id}
+                      className="flex items-center justify-between rounded-sm border border-white/10 bg-black/45 px-3.5 py-2.5"
+                    >
+                      <span className="font-mono text-sm uppercase tracking-[0.1em] text-[var(--text)]">
+                        {activity.name}
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-[var(--text)]">
+                        {duration(activity.seconds)}
+                      </span>
                     </div>
                   ))
                 ) : (
@@ -238,11 +284,24 @@ export function StatsDashboard() {
               <h3 className="hud-title text-base">Friends · 7-day scores</h3>
               <div className="mt-2.5 space-y-2.5">
                 {leaderboardUsers.map((user, index) => (
-                  <div key={`${user.name}-${index}`} className="flex items-center justify-between rounded-sm border border-white/10 bg-black/45 px-3.5 py-2.5">
+                  <div
+                    key={`${user.name}-${index}`}
+                    className="flex items-center justify-between rounded-sm border border-white/10 bg-black/45 px-3.5 py-2.5"
+                  >
                     <div className="flex items-center gap-3">
-                      <span className="w-4 font-mono text-sm text-[var(--text-soft)]">{index + 1}</span>
-                      <Image src={`/avatar-${(index % 4) + 1}.svg`} alt={user.name} width={32} height={32} className="rounded-sm border border-white/10" />
-                      <span className="font-mono text-sm uppercase tracking-[0.08em] text-[var(--text)]">{user.name}</span>
+                      <span className="w-4 font-mono text-sm text-[var(--text-soft)]">
+                        {index + 1}
+                      </span>
+                      <Image
+                        src={`/avatar-${(index % 4) + 1}.svg`}
+                        alt={user.name}
+                        width={32}
+                        height={32}
+                        className="rounded-sm border border-white/10"
+                      />
+                      <span className="font-mono text-sm uppercase tracking-[0.08em] text-[var(--text)]">
+                        {user.name}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1 font-mono font-semibold">
                       <span>{user.score}</span>
@@ -260,7 +319,13 @@ export function StatsDashboard() {
           </Card>
         </motion.div>
 
-        {currentScore !== null && <SharePopup open={shareOpen} onClose={() => setShareOpen(false)} currentScore={currentScore} />}
+        {currentScore !== null && (
+          <SharePopup
+            open={shareOpen}
+            onClose={() => setShareOpen(false)}
+            currentScore={currentScore}
+          />
+        )}
       </div>
     </div>
   );
@@ -269,7 +334,7 @@ export function StatsDashboard() {
 function SharePopup({
   open,
   onClose,
-  currentScore
+  currentScore,
 }: {
   open: boolean;
   onClose: () => void;
@@ -310,7 +375,7 @@ function SharePopup({
 
     // Draw the same Lucide flame icon style used in the dashboard card.
     const flamePath = new Path2D(
-      'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z'
+      'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z',
     );
     context.save();
     context.translate(535, 390);
