@@ -44,8 +44,7 @@ export function StatsDashboard() {
 
       try {
         setLeaderboardError(null);
-        const params = new URLSearchParams({ userEmail });
-        const response = await fetch(`/api/friends/leaderboard?${params.toString()}`, {
+        const response = await fetch(`/api/friends/leaderboard`, {
           method: 'GET',
           cache: 'no-store'
         });
@@ -253,7 +252,7 @@ export function StatsDashboard() {
                 ))}
                 {leaderboardUsers.length === 0 ? (
                   <div className="rounded-sm border border-white/10 bg-black/45 px-4 py-3 text-sm soft-text">
-                    {leaderboardError ?? 'No leaderboard data yet.'}
+                    {leaderboardError ?? 'Friends appear after a minute of tracked time this week.'}
                   </div>
                 ) : null}
               </div>

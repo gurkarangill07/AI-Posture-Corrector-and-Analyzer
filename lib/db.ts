@@ -11,26 +11,6 @@ export type HistoryRow = {
   session_time_minutes: number | null;
 };
 
-export type StreakRow = {
-  id: number;
-  streak_id: number;
-  strict_count: number | null;
-  score: number | null;
-};
-
-export type AdviceRow = {
-  id: number;
-  advice_id: number;
-  explain: string | null;
-  start_date: Date | string | null;
-  end_date: Date | string | null;
-};
-
-export type LeaderboardRow = {
-  username: string | null;
-  score: number | null;
-};
-
 export type CoachChatHistoryRow = {
   id: number;
   user_id: number | null;
@@ -40,15 +20,6 @@ export type CoachChatHistoryRow = {
   model: string | null;
   used_fallback: boolean;
   created_at: Date | string | null;
-};
-
-export type UserProfileRow = {
-  id: number;
-  name: string | null;
-  lastname: string | null;
-  email: string | null;
-  username: string | null;
-  score: number | null;
 };
 
 export type CoachWeeklyRecommendationRow = {
@@ -237,28 +208,13 @@ export async function getUserHistory(email:string, fromTs:number):Promise<Histor
   return result.rows;
 }
 
-export async function getLeaderboard(): Promise<LeaderboardRow[]> {
-  const res = await query<LeaderboardRow>(
-    `
-      SELECT username, score
-      FROM users
-      WHERE username IS NOT NULL
-      ORDER BY score DESC, id ASC
-      LIMIT 200;
-    `
-  );
-  return res.rows;
-}
-
-export async function getUserStreak(userId: string): Promise<StreakRow | null> {
-  // Schema lacks user linkage; return latest streak as best-effort.
-  const res = await query<StreakRow>(
-    "SELECT * FROM streak ORDER BY streak_id DESC LIMIT 1;"
-  );
-  return res.rows[0] ?? null;
-}
-
-export async function getAdvice(): Promise<AdviceRow[]> {
-  const res = await query<AdviceRow>("SELECT * FROM advice ORDER BY advice_id DESC;");
-  return res.rows;
+export async function getLeaderboard(owner?:number){
+  return (await query<{name:string;score:number}>(`
+    SELECT CASE WHEN $1::integer IS NULL THEN u.username
+      ELSE coalesce(nullif(trim(u.name),''),u.username) END AS name, q.score
+    FROM weekly_quality q JOIN users u ON q.user_id=u.id
+    WHERE q.score IS NOT NULL AND u.username IS NOT NULL AND
+      ($1 IS NULL OR EXISTS (SELECT 1 FROM friend_links f WHERE f.owner_id=$1 AND f.friend_id=u.id))
+    ORDER BY q.score DESC,name,u.id LIMIT 200
+  `,[owner??null])).rows;
 }

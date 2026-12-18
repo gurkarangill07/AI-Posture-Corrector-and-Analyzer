@@ -1,26 +1,8 @@
-import { getLeaderboard } from "@/lib/db";
-
-export const runtime = "nodejs";
+import {getLeaderboard} from '@/lib/db';
+import {getSession} from '@/lib/auth';
 
 export async function GET() {
-  const updatedAt = Math.floor(Date.now() / 1000);
-
-  const rows = await getLeaderboard();
-  const entries =
-    rows.length > 0
-      ? rows.map((row) => ({
-          name: row.username ?? "Unknown",
-          score: row.score ?? 0,
-        }))
-      : [
-          // Fallback keeps endpoint stable if DB is unavailable.
-          { name: "Gigi", score: 120 },
-          { name: "Sahand", score: 90 },
-          { name: "Omid", score: 60 },
-        ];
-
-  return Response.json({
-    updatedAt,
-    entries,
-  });
+  const user=await getSession();
+  if(!user) return new Response('Sign in required.',{status:401});
+  return Response.json({updatedAt:Math.floor(Date.now()/1000),entries:await getLeaderboard()});
 }
