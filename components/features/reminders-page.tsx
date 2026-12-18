@@ -1,18 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BellPlus, Plus } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { defaultReminders } from '@/lib/data/mock-data';
-import { ReminderItem } from '@/types/app';
+import { motion } from 'framer-motion';
+import { useReminders } from './reminder-provider';
+import { isInterval, type IntervalOption } from './reminder-settings';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-
-type IntervalOption = {
-  label: string;
-  seconds: number;
-};
 
 const baseIntervalOptions: IntervalOption[] = [
   { label: '10 sec', seconds: 10 },
@@ -29,17 +24,13 @@ const baseIntervalOptions: IntervalOption[] = [
 ];
 
 export function RemindersPage() {
-  const [reminders, setReminders] = useState<ReminderItem[]>(defaultReminders);
+  const { reminders, setReminders, customIntervalOptions, setCustomIntervalOptions, storageError } = useReminders();
   const [customLabel, setCustomLabel] = useState('');
   const [customIntervalInput, setCustomIntervalInput] = useState('');
   const [editingIntervalForId, setEditingIntervalForId] = useState<string | null>(null);
-  const [customIntervalOptions, setCustomIntervalOptions] = useState<IntervalOption[]>([]);
   const [status, setStatus] = useState<string | null>(null);
-  const [activePopupMessage, setActivePopupMessage] = useState<string | null>(null);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermission | 'unsupported'>('default');
-  const timerHandlesRef = useRef<Map<string, number>>(new Map());
-  const popupTimeoutRef = useRef<number | null>(null);
 
   const enabledReminderCount = useMemo(
     () => reminders.filter((item) => item.enabled).length,
@@ -62,69 +53,6 @@ export function RemindersPage() {
 
     setNotificationPermission(window.Notification.permission);
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (popupTimeoutRef.current !== null) {
-        window.clearTimeout(popupTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const clearAllTimers = () => {
-      timerHandlesRef.current.forEach((handle) => window.clearInterval(handle));
-      timerHandlesRef.current.clear();
-    };
-
-    const speakReminder = (message: string) => {
-      if (!('speechSynthesis' in window)) return;
-
-      const utterance = new SpeechSynthesisUtterance(message);
-      utterance.rate = 1;
-      utterance.pitch = 1;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-    };
-
-    const showPopup = (message: string) => {
-      setActivePopupMessage(message);
-      if (popupTimeoutRef.current !== null) {
-        window.clearTimeout(popupTimeoutRef.current);
-      }
-      popupTimeoutRef.current = window.setTimeout(() => {
-        setActivePopupMessage(null);
-      }, 12000);
-    };
-
-    const triggerReminder = (item: ReminderItem) => {
-      const message = `Reminder: ${item.label}`;
-      setStatus(message);
-
-      if (notificationPermission === 'granted' && 'Notification' in window) {
-        new Notification('SAURON Reminder', {
-          body: item.label
-        });
-      }
-
-      showPopup(item.label);
-      speakReminder(message);
-    };
-
-    clearAllTimers();
-
-    reminders.forEach((item) => {
-      if (!item.enabled) return;
-      const intervalMs = Math.max(10, item.intervalSeconds) * 1000;
-      const handle = window.setInterval(() => {
-        triggerReminder(item);
-      }, intervalMs);
-
-      timerHandlesRef.current.set(item.id, handle);
-    });
-
-    return clearAllTimers;
-  }, [notificationPermission, reminders]);
 
   const requestNotificationAccess = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -172,9 +100,9 @@ export function RemindersPage() {
   };
 
   const addCustomIntervalOption = (id: string) => {
-    const parsedMinutes = Number.parseInt(customIntervalInput, 10);
-    if (!Number.isFinite(parsedMinutes) || parsedMinutes <= 0) {
-      setStatus('Enter a valid number of minutes greater than 0.');
+    const parsedMinutes = Number(customIntervalInput);
+    if (!Number.isInteger(parsedMinutes) || !isInterval(parsedMinutes * 60)) {
+      setStatus('Enter a whole number between 1 and 35,791 minutes.');
       return;
     }
 
@@ -237,9 +165,10 @@ export function RemindersPage() {
                 <h1 className="hud-title text-xl">Reminder Settings</h1>
               </div>
               <p className="mt-1 text-xs font-mono uppercase tracking-[0.16em] text-[var(--text-soft)]">
-                Enable reminders you want to receive and add your own custom reminders.
+                Reminders run across pages while this app is open. Settings are saved in this browser.
               </p>
 
+              {storageError ? <p role="alert">Storage is unavailable. Settings will reset on reload.</p> : null}
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <Button variant="secondary" onClick={requestNotificationAccess}>
                   Enable Notifications
@@ -391,40 +320,7 @@ export function RemindersPage() {
         </motion.div>
       </div>
 
-      <AnimatePresence>
-        {activePopupMessage ? (
-          <motion.div
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 px-5 backdrop-blur-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <motion.div
-              className="tech-card relative w-full max-w-xl overflow-hidden rounded-sm border border-[var(--accent)] bg-black/85 p-6 text-center shadow-[0_0_24px_rgba(0,255,65,0.25)]"
-              initial={{ scale: 0.96, y: 8, opacity: 0 }}
-              animate={{ scale: 1, y: 0, opacity: 1 }}
-              exit={{ scale: 0.96, y: 8, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <div className="pointer-events-none absolute inset-0 opacity-35">
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(0,255,65,0.15),transparent_45%)]" />
-                <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_15px,rgba(255,255,255,0.03)_16px)]" />
-              </div>
 
-              <div className="relative">
-                <p className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent)]">Reminder Alert</p>
-                <p className="mt-3 text-2xl font-semibold text-[var(--text)]">{activePopupMessage}</p>
-                <p className="mt-2 text-sm font-mono uppercase tracking-[0.12em] text-[var(--text-soft)]">
-                  Take a quick action now and keep your posture healthy.
-                </p>
-                <div className="mt-6">
-                  <Button onClick={() => setActivePopupMessage(null)}>Dismiss</Button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </>
   );
 }

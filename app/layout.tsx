@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { AppShell } from '@/components/features/app-shell';
+import { ReminderProvider } from '@/components/features/reminder-provider';
 import { AuthProvider } from '@/components/features/auth-provider';
 import { ThemeProvider } from '@/components/theme-provider';
 
@@ -23,7 +24,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           />
           <div className="fixed inset-0 z-[-2] bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.03),transparent_50%)]" />
           <AuthProvider>
-            <AppShell>{children}</AppShell>
+            <ReminderProvider>
+              <AppShell>{children}</AppShell>
+            </ReminderProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>
