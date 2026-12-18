@@ -33,3 +33,6 @@ BEGIN
     UPDATE users SET bio = lastname WHERE lastname IS NOT NULL;
   END IF;
 END $$;
+
+-- A 256px PNG preview, bounded even when stored inline.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar varchar(400000);

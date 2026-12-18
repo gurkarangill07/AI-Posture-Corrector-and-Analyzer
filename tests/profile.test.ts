@@ -11,3 +11,14 @@ test('profile fields preserve long biographies or explicitly reject overflow', (
   assert.equal(profileFields('x'.repeat(101), ''), null);
   assert.equal(profileFields('Name', undefined), null);
 });
+
+import { validAvatar } from '../lib/avatar';
+
+test('avatars must be bounded PNG thumbnails', () => {
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  assert.ok(validAvatar(image));
+  for (const value of [null, '', 'https://example.test/photo', 'data:image/svg+xml;base64,eA==',
+    image.slice(0, -8), image + 'x'.repeat(400000)]) {
+    assert.equal(validAvatar(value), false);
+  }
+});

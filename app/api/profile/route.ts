@@ -1,3 +1,4 @@
+import { validAvatar } from '@/lib/avatar';
 import { profileFields } from '@/lib/profile-fields';
 import { getSession } from '@/lib/auth';
 import type { NextRequest } from 'next/server';
@@ -10,12 +11,14 @@ type ProfileRow = {
   email: string | null;
   name: string | null;
   bio: string | null;
+  avatar: string | null;
   username: string | null;
 };
 
 type ProfileBody = {
   name?: string;
   bio?: string;
+  avatar?: string | null;
 };
 
 function toProfilePayload(row: ProfileRow) {
@@ -23,6 +26,7 @@ function toProfilePayload(row: ProfileRow) {
     email: row.email ?? '',
     name: row.name ?? '',
     bio: row.bio ?? '',
+    avatar: row.avatar,
     username: row.username ?? ''
   };
 }
@@ -33,7 +37,7 @@ export async function GET() {
 
   const result = await query<ProfileRow>(
     `
-      SELECT id, email, name, bio, username
+      SELECT id, email, name, bio, avatar, username
       FROM users
       WHERE id = $1
       ORDER BY id DESC
@@ -57,11 +61,14 @@ export async function POST(req: NextRequest) {
   const fields = profileFields(body.name, body.bio);
   if (!fields) return new Response('Name must be at most 100 characters and bio at most 500.', { status: 400 });
   const { name, bio } = fields;
+  if (body.avatar != null && !validAvatar(body.avatar)) {
+    return new Response('Invalid profile image. Use a PNG thumbnail up to 256 pixels.', { status: 400 });
+  }
 
   const updated = await query<ProfileRow>(
-    `UPDATE users SET name = $2, bio = $3
-     WHERE id = $1 RETURNING id, email, name, bio, username;`,
-    [user.id, name || null, bio || null]
+    `UPDATE users SET name = $2, bio = $3, avatar = CASE WHEN $4 THEN $5 ELSE avatar END
+     WHERE id = $1 RETURNING id, email, name, bio, avatar, username;`,
+    [user.id, name || null, bio || null, body.avatar !== undefined, body.avatar ?? null]
   );
   const saved = updated.rows[0];
   if (!saved) return new Response('Account not found.', { status: 404 });

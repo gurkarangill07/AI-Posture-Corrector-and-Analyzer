@@ -19,7 +19,8 @@ export function ProfilePage() {
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [profileLoaded, setProfileLoaded] = useState(false);
-  const [avatarSrc, setAvatarSrc] = useState('/unisex-avatar.svg');
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [preparingImage, setPreparingImage] = useState(false);
   const [friendInput, setFriendInput] = useState('');
   const [profileStatus, setProfileStatus] = useState('');
   const [passwordStatus, setPasswordStatus] = useState('');
@@ -61,12 +62,14 @@ export function ProfilePage() {
           profile?: {
             name?: string;
             bio?: string;
+            avatar?: string | null;
           } | null;
         };
 
         if (cancelled || !data.profile) return;
         setName(data.profile.name ?? '');
         setBio(data.profile.bio ?? '');
+        setAvatar(data.profile.avatar ?? null);
         setProfileLoaded(true);
       } catch (error) {
         console.error('Profile load failed:', error);
@@ -128,11 +131,36 @@ export function ProfilePage() {
     };
   }, [activeEmail]);
 
-  const onImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const onImageChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-    const imageUrl = URL.createObjectURL(file);
-    setAvatarSrc(imageUrl);
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 ** 2) {
+      setProfileStatus('Choose a PNG, JPEG or WebP file up to 5 MB.');
+      return;
+    }
+
+    setPreparingImage(true);
+    setProfileStatus('');
+    try {
+      const image = await createImageBitmap(file);
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 256;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Canvas unavailable');
+        const edge = Math.min(image.width, image.height);
+        context.drawImage(image, (image.width - edge) / 2, (image.height - edge) / 2,
+          edge, edge, 0, 0, 256, 256);
+        setAvatar(canvas.toDataURL('image/png'));
+      } finally {
+        image.close();
+      }
+    } catch {
+      setProfileStatus('Unable to read this image. Please choose another.');
+    } finally {
+      setPreparingImage(false);
+    }
   };
 
   const saveProfile = async () => {
@@ -145,6 +173,7 @@ export function ProfilePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
+          avatar,
           bio
         })
       });
@@ -155,6 +184,7 @@ export function ProfilePage() {
       }
 
       const { profile } = await response.json();
+      setAvatar(profile.avatar);
       setName(profile.name);
       setBio(profile.bio);
       setProfileStatus('Profile saved.');
@@ -321,7 +351,7 @@ export function ProfilePage() {
 
               <div className="flex justify-center py-1">
                 <Image
-                  src={avatarSrc}
+                  src={avatar ?? '/unisex-avatar.svg'}
                   alt="Profile avatar"
                   width={112}
                   height={112}
@@ -334,8 +364,11 @@ export function ProfilePage() {
                   <Input disabled={!profileLoaded || isProfileSaving} maxLength={maxName} value={name} onChange={(event) => setName(event.target.value)} placeholder="Name" />
                   <Input disabled={!profileLoaded || isProfileSaving} maxLength={maxBio} value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Bio" />
                   <p className="text-xs soft-text">Name {name.length}/{maxName} · Bio {bio.length}/{maxBio}</p>
-                  <Input type="file" accept="image/*" onChange={onImageChange} />
-                  <Button className="w-full" onClick={saveProfile} disabled={!profileLoaded || isProfileSaving}>
+                  <Input type="file" disabled={!profileLoaded || isProfileSaving || preparingImage}
+                    accept="image/png,image/jpeg,image/webp" onChange={onImageChange} />
+                  {avatar && <Button variant="secondary" disabled={isProfileSaving || preparingImage}
+                    onClick={() => setAvatar(null)}>Remove picture</Button>}
+                  <Button className="w-full" onClick={saveProfile} disabled={!profileLoaded || isProfileSaving || preparingImage}>
                     {isProfileSaving ? 'Saving...' : 'Save Profile'}
                   </Button>
                   <Input
