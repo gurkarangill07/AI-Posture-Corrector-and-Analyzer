@@ -45,39 +45,16 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
   return { rows: result.rows, rowCount: result.rowCount ?? 0 };
 }
 
-function normalizeCoachUserIdentifier(value?: string) {
-  const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return normalized || "demo";
-}
-
-async function resolveCoachUserRowId(userIdentifier: string): Promise<number | null> {
-  if (!userIdentifier.includes("@")) return null;
-
-  const user = await query<{ id: number | null }>(
-    `
-      SELECT id
-      FROM users
-      WHERE LOWER(email) = $1
-      ORDER BY id DESC
-      LIMIT 1;
-    `,
-    [userIdentifier]
-  );
-
-  const id = Number(user.rows[0]?.id ?? 0);
-  return id > 0 ? id : null;
-}
-
 export async function saveCoachChatMessage(params: {
-  userId?: string;
+  userId: string;
   question: string;
   answer: string;
   model?: string;
   usedFallback?: boolean;
 }): Promise<CoachChatHistoryRow | null> {
 
-  const userIdentifier = normalizeCoachUserIdentifier(params.userId);
-  const userRowId = await resolveCoachUserRowId(userIdentifier);
+  const userIdentifier = params.userId;
+
 
   const inserted = await query<CoachChatHistoryRow>(
     `
@@ -89,11 +66,10 @@ export async function saveCoachChatMessage(params: {
         model,
         used_fallback
       )
-      VALUES ($1, $2, $3, $4, $5, $6)
+      SELECT id,email,$2,$3,$4,$5 FROM users WHERE email=$1
       RETURNING *;
     `,
     [
-      userRowId,
       userIdentifier,
       params.question,
       params.answer,
@@ -106,10 +82,10 @@ export async function saveCoachChatMessage(params: {
 }
 
 export async function getCoachChatHistory(params: {
-  userId?: string;
+  userId: string;
   limit?: number;
 }): Promise<CoachChatHistoryRow[]> {
-  const userIdentifier = normalizeCoachUserIdentifier(params.userId);
+  const userIdentifier = params.userId;
   const rawLimit = Number(params.limit ?? 30);
   const safeLimit = Math.max(1, Math.min(100, Math.floor(rawLimit)));
 
@@ -117,7 +93,7 @@ export async function getCoachChatHistory(params: {
     `
       SELECT *
       FROM coach_chat_history
-      WHERE user_identifier = $1
+      WHERE user_identifier = $1 AND user_id=(SELECT id FROM users WHERE email=$1)
       ORDER BY created_at DESC, id DESC
       LIMIT $2;
     `,
@@ -129,15 +105,15 @@ export async function getCoachChatHistory(params: {
 }
 
 export async function getLatestCoachWeeklyRecommendation(
-  userId?: string
+  userId: string
 ): Promise<CoachWeeklyRecommendationRow | null> {
-  const identifier = normalizeCoachUserIdentifier(userId);
+  const identifier = userId;
 
   const rec = await query<CoachWeeklyRecommendationRow>(
     `
       SELECT *
       FROM coach_weekly_recommendations
-      WHERE user_identifier = $1
+      WHERE user_identifier = $1 AND user_id=(SELECT id FROM users WHERE email=$1)
       LIMIT 1;
     `,
     [identifier]
@@ -147,14 +123,14 @@ export async function getLatestCoachWeeklyRecommendation(
 }
 
 export async function upsertCoachWeeklyRecommendation(params: {
-  userId?: string;
+  userId: string;
   recommendation: string;
   model?: string;
   sourceLatestDataAt?: Date | string | null;
 }): Promise<CoachWeeklyRecommendationRow | null> {
 
-  const identifier = normalizeCoachUserIdentifier(params.userId);
-  const userRowId = await resolveCoachUserRowId(identifier);
+  const identifier = params.userId;
+
   const sourceLatestDataAt = params.sourceLatestDataAt ?? null;
 
   const saved = await query<CoachWeeklyRecommendationRow>(
@@ -167,7 +143,7 @@ export async function upsertCoachWeeklyRecommendation(params: {
         source_latest_data_at,
         generated_at
       )
-      VALUES ($1, $2, $3, $4, $5, NOW())
+      SELECT id,email,$2,$3,$4,NOW() FROM users WHERE email=$1
       ON CONFLICT (user_identifier)
       DO UPDATE SET
         user_id = EXCLUDED.user_id,
@@ -178,7 +154,6 @@ export async function upsertCoachWeeklyRecommendation(params: {
       RETURNING *;
     `,
     [
-      userRowId,
       identifier,
       params.recommendation,
       params.model ?? null,
