@@ -1,5 +1,7 @@
 'use client';
 
+import { passwordRule } from '@/lib/password-policy';
+
 import Image from 'next/image';
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -344,6 +346,7 @@ export function ProfilePage() {
                     onChange={(event) => setCurrentPassword(event.target.value)}
                     placeholder="Current password"
                   />
+                  <p className="text-xs soft-text">{passwordRule}</p>
                   <Input
                     type="password"
                     value={newPassword}

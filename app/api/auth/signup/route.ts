@@ -1,3 +1,4 @@
+import { validNewPassword, passwordRule } from '@/lib/password-policy';
 import type { NextRequest } from 'next/server';
 import { createHash } from 'node:crypto';
 import { query } from '@/lib/db';
@@ -31,11 +32,13 @@ function hashPassword(password: string) {
 export async function POST(req: NextRequest) {
   const body: SignUpBody = (await req.json().catch(() => ({}))) ?? {};
   const email = typeof body.email === 'string' ? normalizeEmail(body.email) : '';
-  const password = typeof body.password === 'string' ? body.password.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
 
   if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 255 || !password) {
     return new Response("Enter a valid email and password.", { status: 400 });
   }
+
+  if (!validNewPassword(password)) return new Response(passwordRule, { status: 400 });
 
   const username = deriveUsername(email).slice(0, 100);
   const passwordHash = hashPassword(password);

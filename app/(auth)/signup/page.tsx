@@ -1,5 +1,7 @@
 'use client';
 
+import { passwordRule } from '@/lib/password-policy';
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
@@ -89,6 +91,7 @@ export default function SignUpPage() {
             onChange={(event) => setConfirmPassword(event.target.value)}
             placeholder="Confirm password"
           />
+          <p className="text-xs soft-text">{passwordRule}</p>
           <Button type="submit" className="w-full" disabled={isLoading}>
             {isLoading ? 'Creating...' : 'Create account'}
           </Button>

@@ -1,3 +1,4 @@
+import { validNewPassword, passwordRule } from '@/lib/password-policy';
 import type { NextRequest } from 'next/server';
 import { createHash } from 'node:crypto';
 import { query } from '@/lib/db';
@@ -44,8 +45,8 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (newPassword.length < 6) {
-    return new Response('New password must be at least 6 characters.', {
+  if (!validNewPassword(newPassword)) {
+    return new Response(passwordRule, {
       status: 400
     });
   }
